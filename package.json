@@ -2,7 +2,6 @@
   "name": "@elysium/daybreak-sentinel",
   "description": "Elysium/Daybreak-Sentinel (黎明之哨): provider context kinds, generic event envelopes, per-session subscriptions and queues, one merged snapshot per step, the per-session time engine, and the merged custom-event rule engine",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
@@ -138,5 +137,13 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TriSeTide/dsh-daybreak-sentinel.git"
+  },
+  "homepage": "https://github.com/TriSeTide/dsh-daybreak-sentinel#readme"
 }

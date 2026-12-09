@@ -4,7 +4,7 @@
 
 Daybreak Sentinel is the ElyH context-event platform. It owns provider-registered event kinds, generic event envelopes, per-session subscriptions and queues, TTL, dedupe, unbounded per-session queues, batched idle-time injection, the injection log, the per-session time engine, the merged custom-event rule engine, the global ElyH session-group collection, and the host-level session-group board.
 
-Per-plugin contract: [`docs/daybreak-sentinel.zh.md`](../docs/daybreak-sentinel.zh.md).
+Per-plugin contract: [`docs/daybreak-sentinel.zh.md`](https://github.com/TriSeTide/Elysium-Harness/blob/master/docs/plugins/daybreak-sentinel.zh.md).
 
 ## Event layers
 
