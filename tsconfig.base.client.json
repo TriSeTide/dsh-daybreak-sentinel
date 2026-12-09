@@ -1,0 +1,9 @@
+{
+  // Client-side compiler shape for the browser half of the plugin: React JSX and
+  // DOM libraries only. It does not reference the vendored dsh/scripts/types.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "ESNext.Disposable"]
+  }
+}

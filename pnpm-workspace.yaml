@@ -1,0 +1,13 @@
+# This plugin is developed, tested and published as a standalone single-package
+# workspace. Every @deepseek-ai/* dependency is installed from npm at the exact
+# DSH 0.2.2-rc.5 release line; the client build preset and the vitest decorator
+# plugin are vendored locally under build/ and at the package root, so nothing
+# here references the vendored dsh/ tree.
+packages:
+  - .
+
+nodeLinker: hoisted
+autoInstallPeers: true
+
+# Nothing here ships a native or install-script payload.
+onlyBuiltDependencies: []
