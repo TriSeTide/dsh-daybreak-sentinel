@@ -1,252 +1,127 @@
-# @elysium/daybreak-sentinel
+# @elysium/daybreak-sentinel · 黎明之哨
 
-**Display identity:** Elysium/Daybreak-Sentinel · 黎明之哨
+> **ElyH 语境事件平台**：统一承接外部与内部事件，按会话订阅、排队并合并注入，同时提供定时器与事件规则引擎。
 
-Daybreak Sentinel is the ElyH context-event platform. It owns provider-registered event kinds, generic event envelopes, per-session subscriptions and queues, TTL, dedupe, unbounded per-session queues, batched idle-time injection, the injection log, the per-session time engine, the merged custom-event rule engine, the global ElyH session-group collection, and the host-level session-group board.
+## 简介
 
-Per-plugin contract: [`docs/daybreak-sentinel.zh.md`](https://github.com/TriSeTide/Elysium-Harness/blob/master/docs/plugins/daybreak-sentinel.zh.md).
+Daybreak Sentinel（黎明之哨）是 ElyH 的语境事件平台，解决“外部/内部事件如何可靠、按会话隔离地进入模型上下文”的问题：
 
-## Event layers
+- **统一事件入口**：源插件（如 Hoarding-Calico、Ayla-Channel）注册事件种类并发布触发事件，本插件负责订阅、去重、TTL 与背压。
+- **会话隔离与合并注入**：每个会话拥有独立的订阅、队列与注入日志；只在目标空闲时把多条事件合并为一次快照注入，绝不打断进行中的回合。
+- **时间引擎**：支持一次/延时/RRULE/秒级/时区的定时器、定时预设与安静提醒（absence），自带调度器，不依赖原生 DSH Schedule。
+- **事件规则引擎**：对内部 DSH 事件、时间、absence、HTTP 轮询与 webhook 做声明式组合（all/any/not/sequence），生成可订阅的 agent.script.<ruleId> 事件，并支持隔离脚本。
+- **会话群组与看板**：全局会话群组集合（一个会话至多属于一个群组），ElyH 侧边栏提供宿主级只读群组看板，跨会话工具限定在当前会话群组内。
 
-```text
-Layer 1  source plugins (Hoarding-Calico / Ayla-Channel)
-         register kinds and publish trigger events; multi-session subscriptions
-Layer 2  Daybreak Sentinel custom rules/scripts; generated agent.script.* events; multi-session subscriptions
-Layer 3  Daybreak Sentinel per-session time events; timer / timer preset / absence; no subscriptions
-```
+## 环境要求
 
-`Event-Scripts` is not a separate package. Its declarative templates, isolated
-scripts, internal triggers, and external HTTP/webhook triggers live here.
+- **DSH**：>= 0.2.2-rc.5 < 0.3.0（所有 peerDependency 对齐此发布线，使用精确 0.2.2-rc.5）
+- **Node.js**：>= 24.9.0
+- **浏览器端**：需要 dsh.client 声明的连接、语言与 UI 服务（DSH Web 外壳已内置）
 
-## What it owns
+## 安装
 
-| Surface | Responsibility |
+DSH 插件通过 profile 安装（把 <profile> 换成目标配置名，如 default / web）：
+
+**1）从 npm（发布后）**
+
+    dsh plugin --profile <profile> add @elysium/daybreak-sentinel@0.1.0
+
+**2）从 GitHub**
+
+    dsh plugin --profile <profile> add github:TriSeTide/dsh-daybreak-sentinel
+
+**3）开发态本地（link 到已解耦的包目录，需绝对路径）**
+
+    dsh plugin --profile <profile> add link:/absolute/path/to/dsh-daybreak-sentinel
+
+安装后该 profile 的 bundles 会挂载本包 cordis.patch.yml 中的单条 bundle 行；卸载插件时请同时移除依赖与 bundle 行。
+
+## 配置
+
+bundle 行与关键配置（cordis.patch.yml 实际内容）：
+
+    - insert:
+        - id: elysia-daybreak-sentinel
+          name: '@elysium/daybreak-sentinel'
+          config:
+            stateDir: !!js dshHomePath('daybreak-sentinel')
+
+主要配置字段（均按需覆盖，括号内为默认值）：
+
+| 字段 | 说明 |
 |---|---|
-| Event registry | required `nameZh` / description, traffic limits, subscription parameter schema |
-| Subscriptions | per-session kind state; source-defined params such as session/source multiselect, all current, future sessions |
-| Queues | durable per-session events, TTL, dedupe, unbounded depth |
-| Injection | one merged snapshot when the target is idle, never inside a running turn |
-| Time engine | once / after / RRULE / seconds / timezone / absence; own scheduler, no native DSH Schedule |
-| Timer presets | templates; adoption creates independent per-session instances, never fan-out |
-| Custom events | declarative conditions over internal DSH events, time, absence, HTTP poll, webhook; isolated scripts |
-| Manager | Hoarding-Calico / Ayla-Channel; manage switch only while mounted |
-| Session groups | global collections of sessions; one group per session; no session-bound ownership or management role, and no session-bound board permission; group-scoped session tools and targets |
-| UI | `事件 | 定时 | 日志` views, host-level session-group board in the ElyH sidebar, new-conversation group picker; independent of the tool editing mode |
-| Error log | published / queued / delivered / consumed / failed / dropped |
+| stateDir | 必填。存放状态文档的绝对目录；默认由 dshHomePath('daybreak-sentinel') 解析 |
+| contextTtlMs | 未投递事件的默认存活上限（900000） |
+| contextMaxBytes | 单条事件大小上限，字节（65536） |
+| contextQueueDepth | 每会话保留的未投递事件数（64） |
+| snapshotMaxEvents / snapshotMaxBytes | 单次合并快照的事件数 / 字节上限（16 / 8192） |
+| batchMs / maxWaitMs | 首个活跃事件后的静默窗口 / 总推迟上限，毫秒（1200 / 5000） |
+| tickMs | 定时器、absence 与时间规则的调度唤醒间隔（250） |
+| maxTimersPerSession / maxPresets | 每会话定时器数 / 共享定时预设数（64 / 64） |
+| maxAbsencesPerSession / maxRulesPerSession | 每会话安静提醒数 / 事件规则数（32 / 64） |
+| ruleHttpAllowedHosts | HTTP 轮询允许的主机名；空数组表示拒绝全部 URL（[]） |
+| ruleHttpTimeoutMs / ruleHttpMaxBytes | HTTP 轮询超时 / 响应上限（10000 / 65536） |
 
-## Session groups and board
+## 使用
 
-Session groups are global collections: a group has many sessions and a session belongs to at most one group. There is no session-bound ownership field or management role, and no session-bound board permission.
+**UI 入口（Web 外壳）**
 
-The ElyH sidebar board is a host-level read-only projection. Its group selector lists every group and only switches the viewed group — it never changes membership; the default is the last opened group, falling back to the first. Editing a session's own Daybreak Sentinel events, timers, or rules stays in that session's views, not on the board. Creating a group needs only a name and produces an empty group; rename, add members (search plus multi-select, current members hidden, sessions in another group move over), remove member, and delete group are supported. Deleting a group only ungroups its members and preserves their timers, rules, absence watchers, and logs.
+- **ElyH 侧边栏「会话群组」**（order 31）：打开宿主级会话群组看板，含群组选择、创建/重命名/删除、增删成员，以及按成员分栏的只读活动流。
+- **会话视图标签页**（仅当该会话已加入群组时显示）：事件（order 22）、定时（23）、日志（24），紧跟 工具/预设 之后。
+- **会话头部**：群组追踪；**新会话 Hero**：群组选择器。
 
-Board columns are one per member, newest activity first. Each column keeps the latest 100 entries with a load-older page and preserves scroll position when new entries prepend. Entries cover human/external/cross-session/turn input, `time-event` (时间唤醒 for timer/time-rule/absence), `trigger-event` (事件触发 for context subscriptions and generated rule events), `system-input` (系统提示 for prompt-files/time-context/agent instructions, hidden by default behind a toolbar switch), assistant text, `session_send` / `session_create` / `timer_create` / `absence_create` / `event_rule_create` calls, `turn/end`, and `event-created` rows for timer/absence/rule definitions another session created for this session; ordinary tool calls are not entries. Entry-to-entry cubic curves show cross-column data flow. A right-side drawer shows one entry's detail. The bottom of each column optionally shows the next time event (timer, time rule, absence) and the last inbound trigger; rows disappear when absent, and the expanded list contains only enabled subscriptions with trigger above and time below, linking to that session's Daybreak Sentinel views.
+**主要页面**
 
-Board APIs: `daybreakSentinel/groupBoard`, `groupBoardCandidates`, `groupBoardEntry`, `groupBoardColumn`, `groupBoardWait`, `boardCreateGroup`, `boardRenameGroup`, `boardDeleteGroup`, `boardAddMembers`, `boardRemoveMember`. No endpoint takes a caller session id. The board does not persist its own data: activity comes from Session logs, and the bounded 50-row event log only supplements pending, failed, and last-trigger state. A monotonic revision plus a held wait drives live refresh; the UI does not poll.
+- **事件**：事件种类订阅与参数，以及事件规则（含 HTTP 轮询与 webhook 配置）。
+- **定时**：定时器、定时预设、安静提醒。
+- **日志**：发布 / 排队 / 投递 / 消费 / 失败 / 丢弃 的注入日志。
 
-## Time events
+**模型工具（9 个，中文名随插件注册）**
 
-- A timer belongs to the session where it was created.
-- A session may own many timers.
-- A timer fires into its owner only; it is not a subscribable kind.
-- A timer preset is a template; other sessions adopt it into their own instances.
-  Editing a preset never changes an already adopted timer.
-- Absence watches global `lastSeenByKind`; it does not require a subscription.
-- Native DSH Schedule is not imported, mounted, or intercepted.
-- RRULE and time-zone arithmetic use the vendored general
-  `@deepseek-ai/dsh-util-time` wrapper (rrule + Temporal), not the Schedule
-  engine. A missed repeating round fires once and then resumes from the current
-  time.
-- Each timer persists its own schedule `anchorAt`; firing never changes it, so
-  a bare RRULE without DTSTART cannot drift. Replacing the schedule or resuming
-  a paused timer moves the anchor.
-- RRULE has a one-minute minimum; use `everySeconds` for second intervals.
-- `maxFires` plus `autoDelete` mark a timer/absence for deferred retirement: the
-  final event stays queued until its owner consumes it (or a TTL fallback
-  handles it), then the definition disappears. The event log keeps delivered and
-  consumed rows in that order.
+- timer_create —— 创建定时器
+- absence_create —— 创建安静提醒
+- event_rule_create —— 创建事件规则
+- event_rule_test —— 测试事件规则
+- session_create —— 创建会话
+- session_list —— 列出会话群组成员
+- session_send —— 发送会话消息
+- context_list —— 查看定义列表
+- context_cancel —— 取消一个定义
 
-## Custom event rules
+**事件层**
 
-Rules generate exactly one subscribable kind, `agent.script.<ruleId>`. Raw
-internal event payloads stay Host-side: generated events carry the rule id,
-trigger name, session id, and tool name only. A rule can observe
-`session/event`, `tool/call`, `tool/result`, `turn/start`, `turn/end`,
-`job/registered`, `job/settled`, `subagent/start`, and `subagent/end`, plus its
-own time/absence condition, an HTTP poll, or an authenticated webhook.
-Composite triggers (`all`, `any`, `not`, `sequence`) combine internal, time,
-absence, HTTP-poll, and webhook children; `not` accepts one internal child.
+- 第 1 层：源插件注册 kind 并发布触发事件，支持多会话订阅。
+- 第 2 层：本插件自定义规则/脚本，生成 agent.script.<ruleId> 事件。
+- 第 3 层：本插件每会话时间事件（定时器/预设/absence），不可被订阅。
 
-Scripts are async function bodies evaluated in a worker thread with a heap
-ceiling and a wall-clock budget; Node `vm` is used as a language sandbox, not as
-the security boundary. A failing script is recorded on the rule and does not
-fail Daybreak Sentinel or other rules. Rule updates are hot-reloaded by re-registering
-the generated kind and trigger schedule.
+**典型操作步骤**
 
-HTTP poll rules are denied unless the hostname is in the persistent
-`httpPollAllowedHosts` setting; the default is empty and the `事件` view owns
-the editor. Redirects are refused, responses are size-bounded, and webhook
-secrets are stored only as SHA-256 hashes. Webhook is an authenticated
-`daybreakSentinel/webhook` Remote method, not a public HTTP route; external push
-uses HTTP poll unless a public route is added later.
+1. **建群组**：侧边栏「会话群组」→ 新建群组（只需名称）→ 添加成员（搜索多选；已在其他群组的会话会迁移）。
+2. **订阅事件**：进入会话「事件」页，选择事件种类与参数（如来源会话、全部当前/未来会话），按需设置 TTL。
+3. **设定时**：在「定时」页或调用 timer_create，选择一次/延时/RRULE/秒级/时区；也可使用定时预设，由其他会话采用为独立实例。
+4. **建规则**：在「事件」页用 event_rule_create 组合内部事件/时间/absence/HTTP 轮询/webhook（all/any/not/sequence），先用 event_rule_test 试跑。
+5. **看日志**：「日志」页核对 发布/排队/投递/消费/失败/丢弃。
+6. **跨会话**：同一会话群组内用 session_list / session_send / session_create 协作；session_create 可选预设/工作区/标题等。
 
-Rules default to `autoSubscribe: true` for their generated kind. Explicit
-subscribe/unsubscribe tools and a view checkbox override that. `autoDelete`
-with `maxFires` uses the same deferred retirement: the generated event is
-delivered first, and the rule plus its generated kind are removed only after
-that final event settles (consumed, dropped, or TTL fallback).
+## 数据与权限
 
-## Model tools
+- **状态文件**：<stateDir>/daybreak-sentinel-state.json，保存订阅、队列、事件日志、定时器/预设/absence/规则与群组；写入采用临时文件 + rename 的原子替换。
+- **密钥**：webhook 规则的 secret 仅以 SHA-256 哈希（webhookTokenHash）落盘，明文不保存；HTTP 轮询 URL 禁止内嵌用户名/密码。
+- **网络与审批**：HTTP 轮询默认全禁（ruleHttpAllowedHosts 为空即拒绝全部，且拒绝重定向、限制响应大小）；webhook 是受认证的 daybreakSentinel/webhook Remote 方法，不是公开 HTTP 路由。
+- **脚本边界**：事件脚本在 worker 线程运行，有堆上限与墙钟预算；Node vm 仅作语言沙箱，不是安全边界。
+- **会话边界**：群组看板 API 不接受调用方 session id，是宿主级只读投影；跨会话事件与 session_send/session_create 限定在当前会话群组内；本插件不在会话上保留所有权或管理角色。
+- **工具与会话**：模型工具必须在会话内调用；本插件无全局启用开关，也不注册健康面板。
 
-The final model-facing surface is nine tools:
+## 开发
 
-```text
-timer_create
-absence_create
-event_rule_create
-event_rule_test
-session_create
-session_list
-session_send
-context_list
-context_cancel
-```
+    pnpm install
+    pnpm run typecheck
+    pnpm test        # 233 个测试，21 个测试文件
+    pnpm run build   # tsc，产出 lib（Host 半）
+    pnpm run bundle  # tsdown，产出 lib/client.js（浏览器半）
 
-`context_list` accepts an optional `kind` (`timer`, `absence`, `rule`) and
-returns id, kind, name, enabled/status, schedule/summary, next due, fired and
-remaining counts, tag, owner, and creator. It covers definitions owned by the
-caller plus definitions the caller created for same-group sessions.
-`context_cancel` cancels exactly one definition by `kind` and `id`; the definition owner and the creator while still in the same group are authorized. There is no session-group ownership role.
+开发环境需要 Node >= 24.9.0。构建脚本会先 tsc 生成 lib，再由 tsdown 打包浏览器端。
 
-Preset management, turn subscriptions, the event log, bulk cleanup, session
-history, and session archive/delete remain available through the UI and Remote
-APIs even though they are no longer model tools.
+## English
 
-## Delivery path
-
-Every delivery chooses one of two paths, and `direct` is the default:
-
-| Path | Behaviour |
-|---|---|
-| `direct` | Resolve or load the target Agent and insert the event at that Agent's next step. An active event also wakes an idle Agent; a passive event waits for the next step without waking it. |
-| `queue` | Keep the event in the target's durable per-session queue. A busy Agent is never interrupted: the queue stays outside the turn until the Agent becomes idle, then the quiet window merges everything and inserts one snapshot. Active events open one new turn; passive events are inserted without waking. |
-
-A direct insert never lands in the next-turn list. A queued event never lands in
-the running turn either: the buffer drains only on idle, so a step inside a
-running turn never receives it. When several queued events merge into one
-snapshot, an event whose body is already in its content block does not repeat
-structured params in the visible section; the source sections keep the full
-render.
-
-The choice is per definition or per message, not global:
-
-- `timer_create` / `timer_update` accept `delivery`, stored on the timer and on
-  a timer preset (an adopted instance inherits the preset's path).
-- `absence_create` / `absence_update` accept `delivery`.
-- `event_rule_create` / `event_rule_update` accept `delivery` for the generated
-  event.
-- `session_send` and `session_create` accept `delivery`; the per-target receipt
-  reports which path was used.
-- A turn subscription stores its own path, chosen in the Events view when the
-  subscription is created.
-- External channels that call `daybreakSentinel.publish()` use the delivery path
-  stored on each session's subscription; the path is edited on that event's
-  entry in the Events view.
-
-A queued event is still subject to the kind's TTL and dedupe key, and a queued
-event that has not been drained yet is visible in the session backlog. Owner-only
-events (timers and absence reminders) live at least `contextTtlMs`, because the
-queue may wait for a long turn; one-shot timers otherwise carry only their short
-firing TTL.
-
-Every delivery resolves a target that may still be cold; there is no offline
-target class. `session_send` reports success or a concrete failure per target.
-`@group` expands to every same-group member except the sender and sends without
-a confirmation parameter; an explicit self target is allowed.
-
-A `SessionMessageEnvelope` carries `senderSessionId`, `senderTitle?`,
-`targetSessionId`, `messageId`, `conversationId`, and `replyTo?`.
-`conversationId` is the root message id: the first message is its own root, and
-a reply inherits the root it answers. `session_create` accepts an optional
-`initialMessage`; omitting it creates the Session without sending a first
-message.
-
-The Events view is two equal columns with independent state: the left column
-lists and edits existing subscription instances, and the right column lists
-event definitions and creates new subscriptions. There is no add-event tab in
-the left column. An event definition may have several named subscriptions; each
-instance keeps its own name, delivery path, wake policy, and (for Turn events)
-its own source cursors. Turn sources are checkbox rows with a selectable set of
-same-group sessions. On `turn/end` each matching subscription delivers its own
-copy with a `TurnEnvelope`: one transcript containing the opening user message,
-every in-turn user input (event context, cross-session messages, turn
-messages, native input, and interjections), and the assistant output. System
-prompt fragments and tool output are excluded. A restart resumes from persisted
-cursors, pause keeps them, and a group change disables the stale subscription.
-Rule-generated events
-use the same named-subscription model, while the right-side edit button changes
-only the rule definition itself.
-
-Session archive and delete are not exposed: the Host `SessionController` has no
-archive/delete operation, so Daybreak Sentinel does not fake one.
-## Modes
-
-Daybreak Sentinel is a manager, not a standalone source. It has no manage switch.
-Hoarding-Calico and Ayla-Channel may run standalone when this manager is absent; the
-manage switch only appears while the manager service is available. Modes are
-explicit and mutually exclusive. Session-Communication is merged here and has
-no package or standalone mode.
-
-## Views
-
-```text
-工具 | 预设 | 事件 | 定时 | 日志
-```
-
-With the tool editing mode off:
-
-```text
-事件 | 定时 | 日志
-```
-
-The three views exist for grouped sessions at orders 22 / 23 / 24 and are absent for ungrouped sessions. `定时` is a separate view, not a section of `事件`; it hosts bulk cleanup, while the persistent HTTP-poll allowlist lives in `事件` → 事件设置. Every event kind, including external provider kinds, supports multiple named subscriptions per session through one subscription record shape. The native Conversation tab strip owns top-level navigation; the `事件` view and `定时` view each use two independent equal columns (edit on the left, create on the right) as local content navigation. In `定时`, the left column lists actual timer instances and absence reminders; timer presets live in the right column as templates and create a left-side timer only when adopted. Editing a preset leaves adopted timers unchanged. Non-composite rules can be edited inline; timer forms use a native-style grouped layout and separate date/time pickers with a system timezone row. The ElyH sidebar owns the host-level session-group board; its group selector only switches the viewed group, never membership. The new-conversation hero offers one compact group chip (default `无群组`) that opens a menu; creation is a transient one-line form after choosing `新建会话群组`, not a permanent input or hint block. That session-side picker is separate from the sidebar board.
-
-## State
-
-```text
-stateDir = dshHomePath('daybreak-sentinel')
-file     = daybreak-sentinel-state.json
-```
-
-The document holds per-session named context subscriptions (multiple per kind), turn/rule subscription records, parameter values, queues, the bounded event log, timer instances/presets/absence watchers and `lastSeenByKind`, rule definitions/runtime, global session groups (`groups` + `sessionGroup`), and persistent Host settings (`httpPollAllowedHosts`, exposed from the `事件` view). Version 1 documents (subscriptions, queues, log) are migrated on read. It is separate from `relentless-sword-state.json`. The board adds no persisted state of its own; it reads Session logs for activity and the bounded 50-row event log only for pending, failed, and last-trigger state.
-
-## Configuration
-
-| Key | Default | Meaning |
-|---|---|---|
-| `stateDir` | required | Document directory |
-| `batchMs` / `maxWaitMs` | 1200 / 5000 | Active wake quiet window and postponement ceiling |
-| `tickMs` | 250 | Time/absence/rule scheduler wake interval |
-| `maxTimersPerSession` | 64 | Timer instances per session |
-| `maxPresets` | 64 | Shared preset library ceiling |
-| `maxAbsencesPerSession` | 32 | Absence watchers per session |
-| `maxRulesPerSession` | 64 | Rules per session |
-| `ruleHttpAllowedHosts` | `[]` | Initial HTTP-poll hostname allowlist; the persisted setting wins after first save |
-| `ruleHttpTimeoutMs` / `ruleHttpMaxBytes` | 10000 / 65536 | Poll timeout and response ceiling |
-
-## Development
-
-```powershell
-cd daybreak-sentinel
-pnpm run typecheck
-pnpm test
-pnpm run build
-pnpm run bundle
-```
-
-Host and client tests cover mount/unmount, envelope compatibility,
-multi-session subscriptions and params, future subscriptions, queues/injection,
-timers/RRULE/restart, presets, absence, custom rules/scripts/webhooks, session
-groups and cross-group refusal, deferred auto-delete, cleanup previews and
-execution, settings persistence, generated-kind subscriptions, read-only event
-queries, tool-message usability, tab order, and tool registration.
+English version: [README.en.md](./README.en.md)
