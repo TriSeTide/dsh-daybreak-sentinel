@@ -57,13 +57,13 @@ Compared with hand-written polling, a custom scheduler or a custom frontend, thi
 - **Node.js**: >= 24.9.0
 - **Browser half**: requires the connection, locale and UI services provided by the DSH Web shell (declared in dsh.client)
 
-## Install
+## Installation
 
 Install through a DSH profile (replace <profile> with your target profile, e.g. default / web):
 
 **1) From npm (after publish)**
 
-    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.1
+    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.3
 
 **2) From GitHub**
 
@@ -163,4 +163,8 @@ Development requires Node >= 24.9.0.
 
 ## 中文
 
-中文版见 [README.md](./README.md)
+[中文 README →](./README.md)
+
+## License
+
+MIT
