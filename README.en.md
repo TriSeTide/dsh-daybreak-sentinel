@@ -1,6 +1,8 @@
 # @elysium/daybreak-sentinel · Daybreak Sentinel
 
 > **ElyH context-event platform**: one ingress for external and internal events, with per-session subscriptions, queues and merged injection, plus timer and event-rule engines.
+>
+> **Suite note**: This plugin is part of the [Elysium-Harness](https://github.com/TriSeTide/Elysium-Harness) (ElyH) suite. It works best in the parent repository [TriSeTide/Elysium-Harness](https://github.com/TriSeTide/Elysium-Harness) together with the full set of ElyH plugins.
 
 ## Overview
 

@@ -1,6 +1,8 @@
 # @elysium/daybreak-sentinel · 黎明之哨
 
 > **ElyH 语境事件平台**：统一承接外部与内部事件，按会话订阅、排队并合并注入，同时提供定时器与事件规则引擎。
+>
+> **套件说明**：本插件是 [Elysium-Harness](https://github.com/TriSeTide/Elysium-Harness)（ElyH）套件的一部分；在父仓库 [TriSeTide/Elysium-Harness](https://github.com/TriSeTide/Elysium-Harness) 中配合整套 ElyH 插件使用效果最佳。
 
 ## 简介
 
