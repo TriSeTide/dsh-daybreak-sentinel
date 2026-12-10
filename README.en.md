@@ -1,4 +1,4 @@
-# @trisetide/daybreak-sentinel · Daybreak Sentinel
+# daybreak-sentinel · Daybreak Sentinel
 
 > **A context-event platform plugin for DSH**: one ingress for external and internal events with per-session subscriptions, queues and merged injection, plus a built-in time engine, event-rule engine, and session groups with a board.
 

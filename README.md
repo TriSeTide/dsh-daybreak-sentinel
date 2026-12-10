@@ -1,4 +1,4 @@
-# @trisetide/daybreak-sentinel · 黎明之哨
+# daybreak-sentinel · 黎明之哨
 
 > **面向 DSH 的语境事件平台插件**：统一承接外部与内部事件，按会话订阅、排队并合并注入，内置时间引擎、事件规则引擎，以及会话群组与看板。
 
