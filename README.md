@@ -61,13 +61,13 @@ Daybreak Sentinel（黎明之哨）是一个可直接安装进任意 DSH profile
 
 DSH 插件通过 profile 安装（把 <profile> 换成目标配置名，如 default / web）：
 
-**1）从 npm（发布后）**
-
-    dsh plugin --profile <profile> add @elysium/daybreak-sentinel@0.1.0
-
-**2）从 GitHub**
+**1）从 GitHub**
 
     dsh plugin --profile <profile> add github:TriSeTide/dsh-daybreak-sentinel
+
+**2）从 npm**
+
+    dsh plugin --profile <profile> add @elysium/daybreak-sentinel@0.1.0
 
 **3）开发态本地（link 到已解耦的包目录，需绝对路径）**
 
