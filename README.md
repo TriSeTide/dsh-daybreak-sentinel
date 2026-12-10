@@ -67,7 +67,7 @@ DSH 插件通过 profile 安装（把 <profile> 换成目标配置名，如 defa
 
 **2）从 npm**
 
-    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.0
+    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.1
 
 **3）开发态本地（link 到已解耦的包目录，需绝对路径）**
 

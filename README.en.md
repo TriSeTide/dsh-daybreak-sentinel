@@ -63,7 +63,7 @@ Install through a DSH profile (replace <profile> with your target profile, e.g. 
 
 **1) From npm (after publish)**
 
-    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.0
+    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.1
 
 **2) From GitHub**
 
