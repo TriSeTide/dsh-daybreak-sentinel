@@ -1,4 +1,4 @@
-# @elysium/daybreak-sentinel · 黎明之哨
+# @trisetide/daybreak-sentinel · 黎明之哨
 
 > **面向 DSH 的语境事件平台插件**：统一承接外部与内部事件，按会话订阅、排队并合并注入，内置时间引擎、事件规则引擎，以及会话群组与看板。
 
@@ -67,7 +67,7 @@ DSH 插件通过 profile 安装（把 <profile> 换成目标配置名，如 defa
 
 **2）从 npm**
 
-    dsh plugin --profile <profile> add @elysium/daybreak-sentinel@0.1.0
+    dsh plugin --profile <profile> add @trisetide/daybreak-sentinel@0.1.0
 
 **3）开发态本地（link 到已解耦的包目录，需绝对路径）**
 
@@ -81,7 +81,7 @@ bundle 行与关键配置（cordis.patch.yml 实际内容）：
 
     - insert:
         - id: elysia-daybreak-sentinel
-          name: '@elysium/daybreak-sentinel'
+          name: '@trisetide/daybreak-sentinel'
           config:
             stateDir: !!js dshHomePath('daybreak-sentinel')
 

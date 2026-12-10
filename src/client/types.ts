@@ -3,7 +3,7 @@
  * imports the same declarations the Host composes, so a field rename cannot
  * drift between the two programs.
  *
- * @module @elysium/daybreak-sentinel/client/types
+ * @module @trisetide/daybreak-sentinel/client/types
  */
 
 export type {

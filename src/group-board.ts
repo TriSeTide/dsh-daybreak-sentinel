@@ -3,7 +3,7 @@
  * model. Pure over the evidence the Host supplies: Session events, the gate
  * store definitions and subscriptions, and a small catalog of known sessions.
  *
- * @module @elysium/daybreak-sentinel/group-board
+ * @module @trisetide/daybreak-sentinel/group-board
  */
 
 import type {

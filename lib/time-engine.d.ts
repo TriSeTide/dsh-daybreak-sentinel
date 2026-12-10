@@ -10,7 +10,7 @@
  * Timers inject into their owner only. They are not subscribable kinds, and a
  * timer fire never feeds the absence `lastSeen` map.
  *
- * @module @elysium/daybreak-sentinel/time-engine
+ * @module @trisetide/daybreak-sentinel/time-engine
  */
 import { RRule } from '@deepseek-ai/dsh-util-time';
 import type { AbsenceDraft, AbsencePatch, AbsenceTimer, ContextEvent, DeliveryMode, EventRule, TimerDraft, TimerInstance, TimerPatch, TimerPreset, TimerSchedule, TimerSnapshot } from './types.ts';

@@ -6,7 +6,7 @@
  * `timer_*`; a condition or script over internal/external events uses
  * `event_rule_*`. A pure time rule must not be modelled as an event rule.
  *
- * @module @elysium/daybreak-sentinel/tools
+ * @module @trisetide/daybreak-sentinel/tools
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';

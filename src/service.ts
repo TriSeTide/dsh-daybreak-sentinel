@@ -7,7 +7,7 @@
  * delivery bus attaches to every live Agent through a global pre-step
  * listener; there is no enable flag and no per-session mode check.
  *
- * @module @elysium/daybreak-sentinel/service
+ * @module @trisetide/daybreak-sentinel/service
  */
 
 import type { Context } from '@deepseek-ai/cordis'

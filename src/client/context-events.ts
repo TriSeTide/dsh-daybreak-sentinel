@@ -6,7 +6,7 @@
  * The window event covers components in one document; the BroadcastChannel
  * covers two open browser tabs/windows. The Host remains the source of truth.
  *
- * @module @elysium/daybreak-sentinel/client/context-events
+ * @module @trisetide/daybreak-sentinel/client/context-events
  */
 
 /** Browser event dispatched after a context subscription changes. */

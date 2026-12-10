@@ -3,7 +3,7 @@
  * and the browser half import this module, so a field rename cannot drift
  * between the two programs. Every value is JSON-serializable.
  *
- * @module @elysium/daybreak-sentinel/group-board-types
+ * @module @trisetide/daybreak-sentinel/group-board-types
  */
 
 import type { DeliveryMode, GroupOption, SessionGroup, SessionInfo } from './types.ts'

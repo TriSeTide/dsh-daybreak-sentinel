@@ -4,7 +4,7 @@
  * The Remote layer prefixes each code with `daybreakSentinel/`, so the browser half
  * can tell a stale render (an unregistered kind) from a real failure.
  *
- * @module @elysium/daybreak-sentinel/errors
+ * @module @trisetide/daybreak-sentinel/errors
  */
 /** Every refusal the Host answers with a stable code. */
 export type DaybreakSentinelErrorCode = 'CONTEXT_UNKNOWN' | 'SESSION_NOT_FOUND' | 'EVENT_INVALID' | 'EVENT_PAYLOAD_INVALID' | 'EVENT_TOO_LARGE' | 'STATE_INVALID' | 'STATE_WRITE_FAILED' | 'PARAM_UNKNOWN' | 'PARAM_INVALID' | 'TIMER_UNKNOWN' | 'TIMER_INVALID' | 'PRESET_UNKNOWN' | 'ABSENCE_UNKNOWN' | 'ABSENCE_INVALID' | 'RULE_UNKNOWN' | 'RULE_INVALID' | 'RULE_FAILED' | 'LIMIT_EXCEEDED' | 'WEBHOOK_INVALID' | 'GROUP_UNKNOWN' | 'GROUP_INVALID' | 'GROUP_FORBIDDEN' | 'TARGET_OUT_OF_GROUP' | 'SESSION_OUT_OF_GROUP' | 'CLEANUP_INVALID' | 'QUERY_INVALID' | 'TURN_INVALID' | 'TURN_UNGROUPED' | 'TURN_OUT_OF_GROUP' | 'TURN_GROUP_CHANGED' | 'TURN_UNKNOWN' | 'TURN_LIMIT' | 'TURN_READ_FAILED';

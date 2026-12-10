@@ -13,7 +13,7 @@
  * Unknown document fields are ignored on read: a document written by a later
  * build that adds fields remains readable.
  *
- * @module @elysium/daybreak-sentinel/state
+ * @module @trisetide/daybreak-sentinel/state
  */
 import type { AbsenceTimer, DeliveryMode, EventLogEntry, EventRule, EventParameterValues, EventSubscriptionRecord, FutureSubscription, GateDocument, GateSettings, QueueRecord, RuleSubscriptionRecord, SessionGroup, SessionRecord, TimerInstance, TimerPreset } from './types.ts';
 import type { TurnSubscriptionRecord } from './turn-subscriptions.ts';

@@ -5,7 +5,7 @@
  * overlay, Escape handling, and the previous-focus restore; a repeated-class
  * rule repositions its card to the right edge.
  *
- * @module @elysium/daybreak-sentinel/client/GroupBoardDetail
+ * @module @trisetide/daybreak-sentinel/client/GroupBoardDetail
  */
 
 import type { ReactNode } from 'react'

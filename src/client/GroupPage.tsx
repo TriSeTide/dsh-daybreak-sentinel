@@ -5,7 +5,7 @@
  * `GroupPicker` and `GroupTracker` remain for the new-conversation hero and
  * the conversation header, where membership of the creating session matters.
  *
- * @module @elysium/daybreak-sentinel/client/GroupPage
+ * @module @trisetide/daybreak-sentinel/client/GroupPage
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'

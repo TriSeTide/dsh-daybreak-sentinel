@@ -12,7 +12,7 @@
  *
  * Native DSH Schedule is not imported, mounted, or intercepted.
  *
- * @module @elysium/daybreak-sentinel
+ * @module @trisetide/daybreak-sentinel
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -7,7 +7,7 @@
  * Existing persisted documents may still carry an `ownerSessionId`; it is
  * ignored on read and never written again.
  *
- * @module @elysium/daybreak-sentinel/groups
+ * @module @trisetide/daybreak-sentinel/groups
  */
 import type { DaybreakSentinelStore } from './state.ts';
 import type { GroupOption, GroupPickerSnapshot, GroupSnapshot, SessionGroup } from './types.ts';

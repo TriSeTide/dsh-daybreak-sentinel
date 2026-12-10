@@ -22,7 +22,7 @@
  * steering an idle Agent only when the event is active and waiting passively
  * otherwise; they never land in the next-turn list.
  *
- * @module @elysium/daybreak-sentinel/context-bus
+ * @module @trisetide/daybreak-sentinel/context-bus
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -1,5 +1,5 @@
 {
-  "name": "@elysium/daybreak-sentinel",
+  "name": "@trisetide/daybreak-sentinel",
   "description": "Elysium/Daybreak-Sentinel (黎明之哨): provider context kinds, generic event envelopes, per-session subscriptions and queues, one merged snapshot per step, the per-session time engine, and the merged custom-event rule engine",
   "version": "0.1.0",
   "type": "module",

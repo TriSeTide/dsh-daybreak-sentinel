@@ -2,7 +2,7 @@
  * Copy dictionary for the three context views. Simplified Chinese is the key
  * source of truth; English is checked against it.
  *
- * @module @elysium/daybreak-sentinel/client/locales
+ * @module @trisetide/daybreak-sentinel/client/locales
  */
 
 /** Dictionary namespace this plugin owns. */

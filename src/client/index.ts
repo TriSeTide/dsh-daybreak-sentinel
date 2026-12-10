@@ -9,7 +9,7 @@
  * plugin is mounted. Their orders complete the documented strip:
  * 工具(20) | 预设(21) | 事件(22) | 定时(23) | 日志(24).
  *
- * @module @elysium/daybreak-sentinel/client
+ * @module @trisetide/daybreak-sentinel/client
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -10,6 +10,6 @@
 # `stateDir` holds the daybreak-sentinel document (subscriptions, queues, event log).
 - insert:
     - id: elysia-daybreak-sentinel
-      name: '@elysium/daybreak-sentinel'
+      name: '@trisetide/daybreak-sentinel'
       config:
         stateDir: !!js dshHomePath('daybreak-sentinel')

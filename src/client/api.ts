@@ -7,7 +7,7 @@
  * one scope, and the Host answers only for that session. A malformed Host
  * payload becomes a clear error state instead of a render crash.
  *
- * @module @elysium/daybreak-sentinel/client/api
+ * @module @trisetide/daybreak-sentinel/client/api
  */
 
 import type { ClientConnectionRpc } from '@deepseek-ai/dsh-client-connection/client'

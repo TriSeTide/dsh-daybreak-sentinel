@@ -13,7 +13,7 @@
  * generated events: the internal listeners only see DSH lifecycle events, not
  * published context events.
  *
- * @module @elysium/daybreak-sentinel/rules
+ * @module @trisetide/daybreak-sentinel/rules
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { ContextEvent, EventRule, EventRuleDraft, EventRulePatch, RuleCondition, RuleSubscriptionDraft, RuleSubscriptionPatch, RuleSubscriptionRecord, RuleTestResult, RuleTriggerContext } from './types.ts';

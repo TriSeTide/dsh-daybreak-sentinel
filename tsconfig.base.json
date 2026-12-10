@@ -1,5 +1,5 @@
 {
-  // Local compiler baseline for the standalone @elysium/daybreak-sentinel package.
+  // Local compiler baseline for the standalone @trisetide/daybreak-sentinel package.
   // Copied from the DSH tsconfig.base.json but with the source-resolution `paths`
   // map removed: every @deepseek-ai/* import resolves through installed packages
   // in node_modules instead of the vendored dsh/packages tree.

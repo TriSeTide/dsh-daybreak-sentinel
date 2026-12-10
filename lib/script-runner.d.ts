@@ -9,7 +9,7 @@
  * worker process boundary, the memory limit, and the termination timeout are
  * what contain a failing script.
  *
- * @module @elysium/daybreak-sentinel/script-runner
+ * @module @trisetide/daybreak-sentinel/script-runner
  */
 import type { RuleScript } from './types.ts';
 /** Default wall-clock budget of one script. */

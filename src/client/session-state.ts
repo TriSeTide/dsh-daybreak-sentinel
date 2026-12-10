@@ -2,7 +2,7 @@
  * Shared browser state for the Session currently shown and whether it belongs
  * to an ElyH session group. Daybreak Sentinel tabs exist only for grouped sessions.
  *
- * @module @elysium/daybreak-sentinel/client/session-state
+ * @module @trisetide/daybreak-sentinel/client/session-state
  */
 
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'

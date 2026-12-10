@@ -4,7 +4,7 @@
  * The Remote layer prefixes each code with `daybreakSentinel/`, so the browser half
  * can tell a stale render (an unregistered kind) from a real failure.
  *
- * @module @elysium/daybreak-sentinel/errors
+ * @module @trisetide/daybreak-sentinel/errors
  */
 
 /** Every refusal the Host answers with a stable code. */

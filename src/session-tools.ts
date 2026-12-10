@@ -3,7 +3,7 @@
  * history reading, direct messaging, and Session creation with the same
  * basics as the human new-conversation flow.
  *
- * @module @elysium/daybreak-sentinel/session-tools
+ * @module @trisetide/daybreak-sentinel/session-tools
  */
 
 import { randomUUID } from 'node:crypto'

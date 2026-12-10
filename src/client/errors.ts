@@ -2,7 +2,7 @@
  * Localized copy for the Host's refusal codes. A code these views do not know
  * falls back to the Host message, so a newer Host still explains itself.
  *
- * @module @elysium/daybreak-sentinel/client/errors
+ * @module @trisetide/daybreak-sentinel/client/errors
  */
 
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'

@@ -7,7 +7,7 @@
  * never a current session, a session store, or a group tracker. The container
  * (`GroupPage`) owns reads and mutations; this module renders what it is given.
  *
- * @module @elysium/daybreak-sentinel/client/GroupBoard
+ * @module @trisetide/daybreak-sentinel/client/GroupBoard
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'

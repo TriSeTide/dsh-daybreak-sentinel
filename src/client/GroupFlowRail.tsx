@@ -5,7 +5,7 @@
  * anchors depend on independent column scrolling, board scrolling, resizing,
  * and column reorder; CSS cannot express those edges.
  *
- * @module @elysium/daybreak-sentinel/client/GroupFlowRail
+ * @module @trisetide/daybreak-sentinel/client/GroupFlowRail
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'

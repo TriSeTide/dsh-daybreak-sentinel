@@ -6,7 +6,7 @@
  * here depends on 工具编辑模式 or on tool management, so the views work for any
  * session.
  *
- * @module @elysium/daybreak-sentinel/client/DaybreakSentinelPage
+ * @module @trisetide/daybreak-sentinel/client/DaybreakSentinelPage
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'

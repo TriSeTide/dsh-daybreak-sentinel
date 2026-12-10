@@ -13,7 +13,7 @@
  * Unknown document fields are ignored on read: a document written by a later
  * build that adds fields remains readable.
  *
- * @module @elysium/daybreak-sentinel/state
+ * @module @trisetide/daybreak-sentinel/state
  */
 
 import { randomUUID } from 'node:crypto'

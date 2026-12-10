@@ -1,7 +1,7 @@
 /**
  * Runtime constants shared by the Host and the browser half.
  *
- * @module @elysium/daybreak-sentinel/constants
+ * @module @trisetide/daybreak-sentinel/constants
  */
 
 /** Reserved parameter value selecting every session that exists now. */
