@@ -328,6 +328,34 @@ describe('group board snapshot', () => {
     expect(page.hasMore).toBe(false)
   })
 
+  it('keeps every flow endpoint in the returned columns', async () => {
+    const events: BoardEventRecord[] = [
+      toolCall(1, 100, 'c1', 'session_send', { targets: ['s2'], text: 'hello' }),
+      toolResult(2, 101, 'c1'),
+    ]
+    for (let seq = 3; seq <= 152; seq += 1) events.push(userMessage(seq, 100 + seq, 'message ' + String(seq)))
+    const board = makeBoard({
+      groups: [group('g1', ['s1', 's2'])],
+      events: {
+        s1: events,
+        s2: [
+          relayMessage(1, 500, 'hello', {
+            senderSessionId: 's1', targetSessionId: 's2', messageId: 'm1', conversationId: 'm1',
+          }),
+        ],
+      },
+    })
+    const snapshot = await board.snapshot('g1', SIGNAL)
+    const ids = new Set(snapshot.columns.flatMap(column => column.entries.map(entry => entry.id)))
+    expect(snapshot.flows.length).toBeGreaterThan(0)
+    for (const flow of snapshot.flows) {
+      expect(ids.has(flow.fromEntryId)).toBe(true)
+      expect(ids.has(flow.toEntryId)).toBe(true)
+    }
+    const sender = snapshot.columns.find(column => column.sessionId === 's1')
+    expect(sender?.entries).toHaveLength(101)
+  })
+
   it('keeps hasMore true when the event window is truncated below 100 entries', async () => {
     const board = makeBoard({
       groups: [group('g1', ['s1'])],

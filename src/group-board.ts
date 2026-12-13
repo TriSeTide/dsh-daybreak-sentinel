@@ -169,10 +169,16 @@ export class GroupBoard {
     await this.loadTitles(group)
     const boxes = await this.buildColumns(group, BOARD_EVENT_WINDOW, signal)
     const definitionFlows = this.addDefinitions(boxes, group)
-    const flows = [...definitionFlows, ...this.addInteractionFlows(boxes)]
-    const columns = boxes.map(box => this.toColumn(box)).sort((left, right) =>
+    const dedupedFlows = dedupeFlows([...definitionFlows, ...this.addInteractionFlows(boxes)])
+    // Flows are computed over the full board window while each column renders
+    // only its newest page. Pull every flow endpoint back into its column so the
+    // client never has an edge whose card is missing from the snapshot.
+    const requiredEntryIds = new Set(dedupedFlows.flatMap(flow => [flow.fromEntryId, flow.toEntryId]))
+    const columns = boxes.map(box => this.toColumn(box, requiredEntryIds)).sort((left, right) =>
       (right.latestActivityAt - left.latestActivityAt) || left.sessionId.localeCompare(right.sessionId))
-    return { groups: options, group, columns, flows: dedupeFlows(flows) }
+    const visibleEntryIds = new Set(columns.flatMap(column => column.entries.map(entry => entry.id)))
+    const flows = dedupedFlows.filter(flow => visibleEntryIds.has(flow.fromEntryId) && visibleEntryIds.has(flow.toEntryId))
+    return { groups: options, group, columns, flows }
   }
 
   /** Candidate sessions outside one group, with their current group metadata. */
@@ -629,17 +635,25 @@ export class GroupBoard {
   }
 
   /** Convert one assembled column to the wire shape. */
-  private toColumn(box: ColumnBox): GroupBoardColumn {
+  private toColumn(box: ColumnBox, requiredEntryIds?: ReadonlySet<string>): GroupBoardColumn {
     const sorted = box.entries.sort(compareEntryDesc)
     const visible = sorted.slice(0, BOARD_ENTRY_LIMIT)
+    // Keep the newest page, plus any older row a flow still points at. Without
+    // those anchors the edge would have no card to terminate on.
+    const anchors = requiredEntryIds === undefined
+      ? []
+      : sorted.filter(entry => requiredEntryIds.has(entry.id))
+    const shown = anchors.length === 0
+      ? visible
+      : [...new Map([...visible, ...anchors].map(entry => [entry.id, entry])).values()].sort(compareEntryDesc)
     const bottom = this.bottom(box.sessionId, sorted)
     return {
       sessionId: box.sessionId,
       title: this.titleCache.get(box.sessionId) ?? box.sessionId,
       running: this.deps.runningOf(box.sessionId),
       latestActivityAt: box.latestActivityAt,
-      entries: visible.map(toEntry),
-      hasMore: sorted.length > visible.length || box.hasMore,
+      entries: shown.map(toEntry),
+      hasMore: sorted.length > shown.length || box.hasMore,
       context: bottom.context,
       ...(bottom.nextTimeEvent === undefined ? {} : { nextTimeEvent: bottom.nextTimeEvent }),
       ...(bottom.lastTriggerEvent === undefined ? {} : { lastTriggerEvent: bottom.lastTriggerEvent }),

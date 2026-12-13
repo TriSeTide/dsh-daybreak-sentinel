@@ -80,6 +80,21 @@ function endAngle(from: FlowPoint, to: FlowPoint): number {
   return Math.atan2(to.y - near.y, to.x - near.x)
 }
 
+/**
+ * Whether a column lies fully outside the board's horizontal viewport.
+ * @param column - column bounds in flow-layer coordinates.
+ * @param viewportLeft - visible board left edge.
+ * @param viewportRight - visible board right edge.
+ * @returns true when the column is horizontally off-screen.
+ */
+export function isColumnOffscreen(
+  column: ColumnBounds,
+  viewportLeft: number,
+  viewportRight: number,
+): boolean {
+  return column.right <= viewportLeft || column.left >= viewportRight
+}
+
 function curveLength(from: FlowPoint, to: FlowPoint): number {
   let length = 0
   let previous = from
@@ -137,6 +152,9 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
     let frame = 0
     const measure = (): void => {
       const hostRect = host.getBoundingClientRect()
+      const scrollRect = scrollHost?.getBoundingClientRect()
+      const viewportLeft = scrollRect === undefined ? 0 : scrollRect.left - hostRect.left
+      const viewportRight = scrollRect === undefined ? hostRect.width : scrollRect.right - hostRect.left
       const columns = new Map<string, ColumnBounds>()
       for (const element of host.querySelectorAll<HTMLElement>('[data-column-session]')) {
         const id = element.dataset['columnSession']
@@ -195,13 +213,16 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
           continue
         }
 
-        // One endpoint is off-screen or paged out. Keep a small arrow at the
-        // visible side so the direction of the flow still reads.
+        // A short edge is only a horizontal-offscreen cue. When the missing
+        // endpoint lives in a visible column, it is merely outside that feed's
+        // vertical viewport; drawing a source-edge stub there produces the row
+        // of disconnected arrows at the right side of the cards.
         const fromColumn = columns.get(flow.fromSessionId)
         const toColumn = columns.get(flow.toSessionId)
         if (fromColumn === undefined || toColumn === undefined) continue
-        const direction = toColumn.left > fromColumn.left ? 1 : -1
         if (from !== undefined) {
+          if (!isColumnOffscreen(toColumn, viewportLeft, viewportRight)) continue
+          const direction = toColumn.left > fromColumn.left ? 1 : -1
           const startX = direction > 0 ? from.right : from.left
           const end: FlowPoint = { x: startX + direction * 18, y: from.centreY }
           next.push({
@@ -215,6 +236,8 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
             length: 18,
           })
         } else if (to !== undefined) {
+          if (!isColumnOffscreen(fromColumn, viewportLeft, viewportRight)) continue
+          const direction = toColumn.left > fromColumn.left ? 1 : -1
           const endX = direction > 0 ? to.left : to.right
           const end: FlowPoint = { x: endX, y: to.centreY }
           next.push({

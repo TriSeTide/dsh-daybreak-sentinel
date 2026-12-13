@@ -63,7 +63,7 @@ import {
   filterCandidates, formatBoardClock, sortColumnsByActivity, toggleSelection,
 } from '../../src/client/GroupBoard.tsx'
 import { GroupBoardDetail } from '../../src/client/GroupBoardDetail.tsx'
-import { flowCurve } from '../../src/client/GroupFlowRail.tsx'
+import { flowCurve, isColumnOffscreen } from '../../src/client/GroupFlowRail.tsx'
 import { createGroupBoardApi } from '../../src/client/api.ts'
 
 const t = ((key: DaybreakSentinelLocaleKey, vars?: Readonly<Record<string, string>>): string => {
@@ -351,6 +351,13 @@ describe('board helpers', () => {
 
   it('builds a horizontal cubic curve between anchors', () => {
     expect(flowCurve({ x: 0, y: 0 }, { x: 100, y: 40 })).toBe('M 0 0 C 50 0, 50 40, 100 40')
+  })
+
+  it('only treats horizontally off-screen columns as short-arrow sources', () => {
+    expect(isColumnOffscreen({ left: 0, right: 100 }, 200, 400)).toBe(true)
+    expect(isColumnOffscreen({ left: 500, right: 600 }, 200, 400)).toBe(true)
+    expect(isColumnOffscreen({ left: 150, right: 250 }, 200, 400)).toBe(false)
+    expect(isColumnOffscreen({ left: 350, right: 450 }, 200, 400)).toBe(false)
   })
 })
 
