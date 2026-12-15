@@ -23,7 +23,9 @@ async function setup(): Promise<Env> {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '', personaSuffix: '' } })
   const harness = await mountAgentLoopTestHarness(ctx)
-  await ctx.plugin(gate, { stateDir, batchMs: 20, maxWaitMs: 100, tickMs: 20 })
+  // Queue assertions drain through firePreStep; a long window keeps an idle
+  // timer from draining the queue before those checks run.
+  await ctx.plugin(gate, { stateDir, batchMs: 60_000, maxWaitMs: 60_000, tickMs: 20 })
   const agent = await harness.create(SessionId('s1'), { provider: 'mock', model: 'mock' })
   // These specs cover the optional queue buffer, so they select it explicitly.
   await ctx.daybreakSentinel.updateSettings('s1', [], 'queue')

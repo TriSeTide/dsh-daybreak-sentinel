@@ -30,7 +30,9 @@ async function setup(existingStateDir?: string): Promise<Env> {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '', personaSuffix: '' } })
   const harness = await mountAgentLoopTestHarness(ctx)
-  await ctx.plugin(gate, { stateDir, batchMs: 30, maxWaitMs: 150 })
+  // These specs drain the queue through firePreStep or read its immediate state;
+  // a long window keeps the idle timer from draining it before the assertion.
+  await ctx.plugin(gate, { stateDir, batchMs: 60_000, maxWaitMs: 60_000 })
   const agent = await harness.create(SessionId('s1'), { provider: 'mock', model: 'mock' })
   // These specs cover the optional queue buffer, so they select it explicitly.
   await ctx.daybreakSentinel.updateSettings('s1', [], 'queue')

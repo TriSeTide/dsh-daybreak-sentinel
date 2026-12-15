@@ -170,7 +170,7 @@ describe('model tool face', () => {
   it('registers context_events in the real tool registry', async () => {
     const env = await setup()
     await sleep(30)
-    const names = env.ctx.tools.definitions().map(definition => definition.name)
+    const names = env.ctx.tools.getAll().map(definition => definition.name)
     expect(names).toContain('context_list')
     expect(names).toContain('context_cancel')
     expect(names).toContain('session_send')

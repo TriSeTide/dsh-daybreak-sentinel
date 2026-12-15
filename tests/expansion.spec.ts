@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as gate from '../src/index.ts'
 import { DaybreakSentinelStore } from '../src/state.ts'
 import { GroupService } from '../src/groups.ts'
@@ -93,7 +93,7 @@ describe('session groups and targets', () => {
 
   it('serves group picker data for a cold Session that has no live Agent', async () => {
     const env = await setup()
-    env.ctx.sessions.create(SessionId('cold-session'), { meta: { cwd: env.stateDir } })
+    await createLiveSession(env.ctx, { id: SessionId('cold-session'), meta: { cwd: env.stateDir } })
     const picker = await env.ctx.daybreakSentinel.groupPicker('cold-session')
     expect(picker.options).toEqual([])
     expect(picker.selectedGroupId).toBeUndefined()

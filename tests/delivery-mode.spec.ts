@@ -30,12 +30,17 @@ interface Env {
   readonly harness: Awaited<ReturnType<typeof mountAgentLoopTestHarness>>
 }
 
-async function setup(): Promise<Env> {
+async function setup(options: { batchMs?: number; maxWaitMs?: number } = {}): Promise<Env> {
   const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-delivery-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '', personaSuffix: '' } })
   const harness = await mountAgentLoopTestHarness(ctx)
-  await ctx.plugin(gate, { stateDir, batchMs: 20, maxWaitMs: 100, tickMs: 20 })
+  await ctx.plugin(gate, {
+    stateDir,
+    batchMs: options.batchMs ?? 20,
+    maxWaitMs: options.maxWaitMs ?? 100,
+    tickMs: 20,
+  })
   const agent = await harness.create(SessionId('s1'), { provider: 'mock', model: 'mock' })
   onTestFinished(async () => {
     await ctx.fiber.dispose()
@@ -69,7 +74,7 @@ async function setupDirectBus(batchMs = 20, maxWaitMs = 100): Promise<DirectEnv>
   const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-delivery-direct-'))
   const store = await DaybreakSentinelStore.open(stateDir)
   const ctx = new Context()
-  const session = newSession('s-direct')
+  const session = await newSession(ctx, 's-direct')
   const steers: UserMessage[] = []
   const injects: UserMessage[] = []
   const followups: UserMessage[] = []
@@ -111,7 +116,7 @@ async function setupMergeBus(): Promise<MergeEnv> {
   const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-delivery-merge-'))
   const store = await DaybreakSentinelStore.open(stateDir)
   const ctx = new Context()
-  const session = newSession('s-merge')
+  const session = await newSession(ctx, 's-merge')
   const injects: UserMessage[] = []
   const { agent } = testAgent(session, () => {}, message => injects.push(message))
   const bus = new ContextBus({
@@ -243,7 +248,7 @@ describe('cold queue target', () => {
     const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-delivery-cold-'))
     const store = await DaybreakSentinelStore.open(stateDir)
     const ctx = new Context()
-    const session = newSession('s-cold')
+    const session = await newSession(ctx, 's-cold')
     const followups: UserMessage[] = []
     const agent: ContextAgent = {
       session,
@@ -291,7 +296,7 @@ describe('startup queue recovery', () => {
   it('re-arms a persisted queue whose target is cold', async () => {
     const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-delivery-restart-'))
     const ctx = new Context()
-    const session = newSession('s-restart')
+    const session = await newSession(ctx, 's-restart')
     const defaults = { ttlMs: 15 * 60_000, maxBytes: 65_536, maxQueueDepth: 64 }
     const firstStore = await DaybreakSentinelStore.open(stateDir)
     const first = new ContextBus({
@@ -460,7 +465,8 @@ describe('cross-session delivery path', () => {
     } as never)
     ctx.provide('sessionTitle', { get: () => undefined } as never)
     ctx.provide('workspaceRegistry', { get: () => undefined } as never)
-    await ctx.plugin(gate, { stateDir, batchMs: 20, maxWaitMs: 100, tickMs: 20 })
+    // The assertions read the queued copy before the idle flush would drain it.
+    await ctx.plugin(gate, { stateDir, batchMs: 60_000, maxWaitMs: 60_000, tickMs: 20 })
     await harness.create(SessionId('s1'), { provider: 'mock', model: 'mock' })
     const second = await harness.create(SessionId('s2'), { provider: 'mock', model: 'mock' })
     onTestFinished(async () => {
@@ -491,7 +497,8 @@ describe('cross-session delivery path', () => {
 
 describe('external publication path', () => {
   it('uses each subscription delivery path for daybreakSentinel.publish()', async () => {
-    const env = await setup()
+    // The assertions read the queued copy before the idle flush would drain it.
+    const env = await setup({ batchMs: 60_000, maxWaitMs: 60_000 })
     const second = await env.harness.create(SessionId('s2'), { provider: 'mock', model: 'mock' })
     const dispose = env.ctx.daybreakSentinel.registerContextKind({
       kind: 'demo.external',

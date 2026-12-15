@@ -3,7 +3,10 @@
  * id, list replies carry id/name/state/next/fired/tag, session tools name the
  * target and failure reason, cleanup previews, and the event-log query.
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { buildDaybreakSentinelTools, type DaybreakSentinelToolManager } from '../src/tools.ts'
@@ -11,7 +14,7 @@ import type {
   AbsenceDraft, AbsenceTimer, CleanupFilter, CleanupResult, EventQueryFilter, EventQueryResult, EventRule, SessionCreateResult,
   SessionInfo, SessionMessage, SessionSendResult, TimerInstance, TimerPreset, TimerSnapshot,
 } from '../src/types.ts'
-import { newSession, testAgent } from './helpers.ts'
+import { testAgent } from './helpers.ts'
 
 const NOW = Date.UTC(2026, 0, 1, 12, 0, 0)
 
@@ -141,8 +144,20 @@ function fakeManager(sent: SentCall[], captured: Captured = { absenceDrafts: [] 
   }
 }
 
-function makeExec(sessionId = 's1'): ToolRunContext {
-  const { agent } = testAgent(newSession(sessionId))
+let sessionCtx: Context
+
+beforeAll(async () => {
+  sessionCtx = new Context()
+  await sessionCtx.plugin(MemorySessionDataService)
+})
+
+afterAll(async () => {
+  await sessionCtx.fiber.dispose()
+})
+
+async function makeExec(sessionId = 's1'): Promise<ToolRunContext> {
+  const session = await createUnpublishedSession(sessionCtx, { id: SessionId(sessionId) })
+  const { agent } = testAgent(session)
   return {
     callId: 'call-1' as ToolCallId,
     rootCallId: 'call-1' as ToolCallId,
@@ -164,7 +179,7 @@ async function run(
 ): Promise<{ ok: boolean; message: string; data?: unknown }> {
   const definition = buildDaybreakSentinelTools(manager).find(entry => entry.name === name)
   if (definition === undefined) throw new Error(`tool ${name} not registered`)
-  const value = await definition.execute(args, makeExec(sessionId))
+  const value = await definition.execute(args, await makeExec(sessionId))
   return value as { ok: boolean; message: string; data?: unknown }
 }
 

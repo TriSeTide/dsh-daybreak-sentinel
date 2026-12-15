@@ -6,8 +6,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 /** Signal used by the synthetic steps. */
 export const SIGNAL = new AbortController().signal
@@ -111,9 +111,10 @@ export function textOf(message: UserMessage): string {
     .join('\n')
 }
 
-/** One fresh session for a structural Agent. */
-export function newSession(id = 's1'): Session {
-  return Session.create(SessionId(id))
+/** One fresh unpublished session for a structural Agent. */
+export async function newSession(ctx: Context, id = 's1'): Promise<Session> {
+  if (ctx.get('sessionData') === undefined) await ctx.plugin(MemorySessionDataService)
+  return createUnpublishedSession(ctx, { id: SessionId(id) })
 }
 
 /** Wait for real timers (the batching tests exercise the real scheduler). */

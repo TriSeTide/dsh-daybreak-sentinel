@@ -34,7 +34,7 @@ async function setupBus(options: { batchMs?: number; maxWaitMs?: number } = {}):
   const stateDir = await mkdtemp(join(tmpdir(), 'daybreak-sentinel-batch-'))
   const store = await DaybreakSentinelStore.open(stateDir)
   const ctx = new Context()
-  const session = newSession()
+  const session = await newSession(ctx)
   const followups: UserMessage[] = []
   const injects: UserMessage[] = []
   const { agent, status } = testAgent(session, (message) => { followups.push(message) }, (message) => { injects.push(message) })

@@ -1,6 +1,6 @@
 # This plugin is developed, tested and published as a standalone single-package
 # workspace. Every @deepseek-ai/* dependency is installed from npm at the exact
-# DSH 0.2.2-rc.5 release line; the client build preset and the vitest decorator
+# DSH 0.3.0-rc.2 release line; the client build preset and the vitest decorator
 # plugin are vendored locally under build/ and at the package root, so nothing
 # here references the vendored dsh/ tree.
 packages:
@@ -9,5 +9,10 @@ packages:
 nodeLinker: hoisted
 autoInstallPeers: true
 
-# Nothing here ships a native or install-script payload.
+# Nothing here ships a native install-script payload. The one install script is
+# dsh-subprocess-local's chmod of the node-pty spawn helper, which this plugin
+# does not use; deny it explicitly so pnpm can finish the install.
 onlyBuiltDependencies: []
+
+allowBuilds:
+  '@deepseek-ai/dsh-subprocess-local': false
