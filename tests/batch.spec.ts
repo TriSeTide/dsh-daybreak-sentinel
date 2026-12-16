@@ -5,9 +5,10 @@
  *
  * The direct bus mount owns the real pre-step waterfall and real state writes;
  * only the Agent is structural, so its follow-up and inject sinks are
- * observable.
+ * observable. Time is a deterministic fake clock: each quiet-window boundary is
+ * asserted at the millisecond instead of raced against wall-clock sleeps.
  */
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +18,8 @@ import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { ContextBus } from '../src/context-bus.ts'
 import { DaybreakSentinelStore } from '../src/state.ts'
-import { firePreStep, newSession, sleep, testAgent, textOf } from './helpers.ts'
+import { advance, useFakeClock, useRealClock, waitFor } from './fake-clock.ts'
+import { firePreStep, newSession, testAgent, textOf } from './helpers.ts'
 
 interface BusEnv {
   readonly ctx: Context
@@ -74,12 +76,13 @@ function active(summary: string): {
   return { kind: 'demo.ping', source: 'test', summary, payload: null, active: true }
 }
 
-/** Poll until the wake sink has the expected count, or the budget expires. */
-async function waitForWake(followups: readonly UserMessage[], expected: number, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (followups.length < expected && Date.now() < deadline) await sleep(10)
-  return followups.length === expected
-}
+beforeEach(() => {
+  useFakeClock()
+})
+
+afterEach(() => {
+  useRealClock()
+})
 
 describe('active wake batching', () => {
   it('coalesces active events into one wake and one merged snapshot', async () => {
@@ -87,9 +90,10 @@ describe('active wake batching', () => {
     await env.bus.publish(active('first'))
     await env.bus.publish(active('second'))
     expect(env.followups).toHaveLength(0)
-    await sleep(10)
+    // The quiet window is exactly batchMs from the first event.
+    await advance(39)
     expect(env.followups).toHaveLength(0)
-    await sleep(90)
+    await advance(1)
     expect(env.followups).toHaveLength(1)
 
     const { injected } = await firePreStep(env.ctx, env.agent)
@@ -103,26 +107,33 @@ describe('active wake batching', () => {
   it('extends the quiet window on a later event', async () => {
     const env = await setupBus({ batchMs: 120, maxWaitMs: 1_000 })
     await env.bus.publish(active('first'))
-    await sleep(60)
+    await advance(60)
     await env.bus.publish(active('second'))
-    await sleep(80)
+    // The second event restarts the 120ms window from t=60, so t=180 is the
+    // first instant that may wake the Agent.
+    await advance(119)
     expect(env.followups).toHaveLength(0)
-    expect(await waitForWake(env.followups, 1, 200)).toBe(true)
+    await advance(1)
+    expect(env.followups).toHaveLength(1)
   })
 
   it('caps total postponement at maxWaitMs', async () => {
     const env = await setupBus({ batchMs: 1_000, maxWaitMs: 200 })
     await env.bus.publish(active('first'))
-    await sleep(80)
+    await advance(80)
     await env.bus.publish(active('second'))
-    expect(await waitForWake(env.followups, 1, 300)).toBe(true)
+    // Even though batchMs is 1s, the window closes at maxWaitMs (t=200).
+    await advance(119)
+    expect(env.followups).toHaveLength(0)
+    await advance(1)
+    expect(env.followups).toHaveLength(1)
   })
 
   it('never inserts a buffered event into a running turn and waits for idle', async () => {
     const env = await setupBus()
     env.status.value = 'running'
     await env.bus.publish(active('while busy'))
-    await sleep(120)
+    await advance(120)
     expect(env.followups).toHaveLength(0)
 
     // A step inside the running turn must not splice the queue into it.
@@ -131,7 +142,10 @@ describe('active wake batching', () => {
 
     env.status.value = 'idle'
     agentEvents(env.ctx, env.agent).emit('agent/status', { status: 'idle' })
-    await sleep(120)
+    // The idle transition starts a fresh batch window; nothing wakes early.
+    await advance(39)
+    expect(env.followups).toHaveLength(0)
+    await advance(1)
     expect(env.followups).toHaveLength(1)
 
     const { injected } = await firePreStep(env.ctx, env.agent)
@@ -142,7 +156,9 @@ describe('active wake batching', () => {
   it('only drains the buffer on the turn that carries the wake-up message', async () => {
     const env = await setupBus()
     await env.bus.publish(active('carried'))
-    await sleep(80)
+    await advance(39)
+    expect(env.followups).toHaveLength(0)
+    await advance(1)
     expect(env.followups).toHaveLength(1)
     const wakeMessage = env.followups[0] as UserMessage
 
@@ -164,20 +180,26 @@ describe('active wake batching', () => {
     const env = await setupBus()
     env.status.value = 'running'
     await env.bus.publish(active('deferred'))
-    await sleep(100)
+    await advance(100)
     expect(env.followups).toHaveLength(0)
 
     env.status.value = 'idle'
     agentEvents(env.ctx, env.agent).emit('agent/status', { status: 'idle' })
-    await sleep(100)
+    await advance(39)
+    expect(env.followups).toHaveLength(0)
+    await advance(1)
     expect(env.followups).toHaveLength(1)
   })
 
   it('never wakes for a passive event but inserts it once the Agent is idle', async () => {
     const env = await setupBus()
     await env.bus.publish({ kind: 'demo.ping', source: 'test', summary: 'quiet', payload: null })
-    await sleep(100)
+    await advance(39)
     expect(env.followups).toHaveLength(0)
+    expect(env.injects).toHaveLength(0)
+    await advance(1)
+    expect(env.followups).toHaveLength(0)
+    await waitFor(() => env.injects.length === 1)
     expect(env.injects).toHaveLength(1)
     expect(textOf(env.injects[0] as UserMessage)).toContain('quiet')
     expect(env.store.queue(env.session.id).events).toHaveLength(0)
@@ -193,7 +215,7 @@ describe('active wake batching', () => {
     const env = await setupBus({ batchMs: 60, maxWaitMs: 400 })
     await env.bus.publish(active('never wakes'))
     await env.ctx.fiber.dispose()
-    await sleep(120)
+    await advance(120)
     expect(env.followups).toHaveLength(0)
   })
 })

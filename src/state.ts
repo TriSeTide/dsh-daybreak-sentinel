@@ -31,6 +31,39 @@ import type { TurnSubscriptionRecord } from './turn-subscriptions.ts'
 import { INTERNAL_EVENT_NAMES } from './constants.ts'
 import { DaybreakSentinelError, describeError } from './errors.ts'
 
+/** Real scheduler captured before tests replace globals with fake timers. */
+const realSetTimeout = globalThis.setTimeout
+
+/** Rename attempts for a destination transiently pinned by another reader. */
+const RENAME_ATTEMPTS = 6
+
+/** Whether a rename failure can succeed after another process releases a file. */
+function isTransientRenameError(error: unknown): boolean {
+  const code = (error as { readonly code?: unknown } | null)?.code
+  return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY'
+}
+
+/**
+ * Atomically replace the document, retrying briefly when Windows rejects the
+ * rename because a concurrent state read or scanner still holds the file.
+ * @param temporary - fully written replacement file.
+ * @param file - destination document.
+ */
+async function replaceDocument(temporary: string, file: string): Promise<void> {
+  let lastError: unknown
+  for (let attempt = 0; attempt < RENAME_ATTEMPTS; attempt += 1) {
+    try {
+      await rename(temporary, file)
+      return
+    } catch (error: unknown) {
+      lastError = error
+      if (!isTransientRenameError(error) || attempt === RENAME_ATTEMPTS - 1) throw error
+      await new Promise<void>((resolve) => { realSetTimeout(resolve, 5 * (attempt + 1)) })
+    }
+  }
+  throw lastError
+}
+
 /** File name of the gate document inside the configured state directory. */
 export const DOCUMENT_FILE_NAME = 'daybreak-sentinel-state.json'
 
@@ -1774,7 +1807,7 @@ export class DaybreakSentinelStore {
       const temporary = `${this.file}.${String(process.pid)}.${randomUUID()}.tmp`
       try {
         await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-        await rename(temporary, this.file)
+        await replaceDocument(temporary, this.file)
       } catch (error: unknown) {
         throw new DaybreakSentinelError('STATE_WRITE_FAILED', `daybreak-sentinel cannot write ${this.file}: ${describeError(error)}`, {
           path: this.file, reason: 'write',

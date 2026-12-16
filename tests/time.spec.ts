@@ -2,7 +2,7 @@
  * Time engine behavior: per-session timers, presets, absence watchers,
  * restart recovery, and RRULE arithmetic. Native DSH Schedule is not involved.
  */
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,8 @@ import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deep
 import * as gate from '../src/index.ts'
 import { firstDue, resolveSchedule, TimeEngine } from '../src/time-engine.ts'
 import { DaybreakSentinelStore, DOCUMENT_FILE_NAME } from '../src/state.ts'
-import { takeDirect, sleep, textOf } from './helpers.ts'
+import { advance, useFakeClock, useRealClock, waitFor, waitForAsync } from './fake-clock.ts'
+import { takeDirect, textOf } from './helpers.ts'
 
 interface Env {
   readonly ctx: Context
@@ -35,6 +36,24 @@ async function setup(stateDir?: string): Promise<Env> {
     await rm(dir, { recursive: true, force: true })
   })
   return { ctx, stateDir: dir, agent, harness, fiber }
+}
+
+beforeEach(() => {
+  useFakeClock()
+})
+
+afterEach(() => {
+  useRealClock()
+})
+
+/** Count relay messages already pending or committed for one Agent. */
+function relayCount(agent: Agent): number {
+  const inbox = agent.inbox.nextStep.length + agent.inbox.nextTurn.length
+  if (inbox > 0) return inbox
+  return agent.session.snapshotEvents()
+    .filter(event => event.type === 'user/message')
+    .filter(event => (event.data as { readonly source?: { readonly kind?: unknown } }).source?.kind === 'daybreak-sentinel-context-relay')
+    .length
 }
 
 describe('timer schedules', () => {
@@ -72,10 +91,13 @@ describe('timer schedules', () => {
       name: '喝水', content: '该喝水了。', afterSeconds: 0.1, wake: false,
     })
     expect(timer.ownerSessionId).toBe('s1')
-    await sleep(200)
+    await advance(200)
+    await waitFor(() => relayCount(env.agent) >= 1)
     const injected = takeDirect(env.agent)
     expect(injected).toHaveLength(1)
     expect(textOf(injected[0] as NonNullable<typeof injected[0]>)).toContain('该喝水了。')
+    await waitForAsync(async () =>
+      (await env.ctx.daybreakSentinel.timers('s1')).timers.find(entry => entry.id === timer.id)?.firedCount === 1)
     const snapshot = await env.ctx.daybreakSentinel.timers('s1')
     const stored = snapshot.timers.find(entry => entry.id === timer.id)
     expect(stored?.firedCount).toBe(1)
@@ -165,16 +187,21 @@ describe('absence', () => {
     onTestFinished(() => { disposeKind() })
     await env.ctx.daybreakSentinel.publish({ kind: 'demo.absence', source: 'test', summary: 'seen', params: {} })
     const absence = await env.ctx.daybreakSentinel.createAbsence('s1', { kinds: ['demo.absence'], quietMs: 80 })
-    await sleep(200)
+    await advance(200)
     // The absent wake opens one turn by itself; observe the committed log
     // instead of draining the queue again by hand.
+    const consumedAbsence = async (): Promise<number> => (await env.ctx.daybreakSentinel.list('s1')).events
+      .filter(entry => entry.kind === 'agent.absence' && entry.outcome === 'consumed').length
+    await waitForAsync(async () => await consumedAbsence() === 1)
     const consumed = (await env.ctx.daybreakSentinel.list('s1')).events
       .filter(entry => entry.kind === 'agent.absence' && entry.outcome === 'consumed')
     expect(consumed).toHaveLength(1)
+    await waitForAsync(async () =>
+      (await env.ctx.daybreakSentinel.timers('s1')).absences.find(entry => entry.id === absence.id)?.fired === true)
     const snapshot = await env.ctx.daybreakSentinel.timers('s1')
     expect(snapshot.absences.find(entry => entry.id === absence.id)?.fired).toBe(true)
     // No new publication: it must not fire again.
-    await sleep(150)
+    await advance(150)
     const again = (await env.ctx.daybreakSentinel.list('s1')).events
       .filter(entry => entry.kind === 'agent.absence' && entry.outcome === 'consumed')
     expect(again).toHaveLength(1)
@@ -187,11 +214,16 @@ describe('absence', () => {
     })
     onTestFinished(() => { disposeKind() })
     const absence = await env.ctx.daybreakSentinel.createAbsence('s1', { kinds: ['demo.rearm'], quietMs: 60 })
-    await sleep(150)
+    await advance(150)
+    const firedAfterFirst = async (): Promise<boolean> =>
+      (await env.ctx.daybreakSentinel.timers('s1')).absences.find(entry => entry.id === absence.id)?.fired === true
+    await waitForAsync(firedAfterFirst)
     expect((await env.ctx.daybreakSentinel.timers('s1')).absences.find(entry => entry.id === absence.id)?.fired).toBe(true)
     await env.ctx.daybreakSentinel.publish({ kind: 'demo.rearm', source: 'test', summary: 'again', params: {} })
     expect((await env.ctx.daybreakSentinel.timers('s1')).absences.find(entry => entry.id === absence.id)?.fired).toBe(false)
-    await sleep(150)
+    await advance(150)
+    await waitForAsync(async () => (await env.ctx.daybreakSentinel.list('s1')).events
+      .filter(entry => entry.kind === 'agent.absence' && entry.outcome === 'consumed').length >= 2)
     const consumed = (await env.ctx.daybreakSentinel.list('s1')).events
       .filter(entry => entry.kind === 'agent.absence' && entry.outcome === 'consumed')
     expect(consumed.length).toBeGreaterThanOrEqual(2)
@@ -278,7 +310,7 @@ it('moves the anchor only when the schedule is replaced or resumed', async () =>
     onTestFinished(async () => { await rm(stateDir, { recursive: true, force: true }) })
     const timer = await engine.createTimer('s1', { name: '更新', content: 'x', afterSeconds: 3_600 })
     const original = timer.anchorAt
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await advance(5)
     const replaced = await engine.updateTimer('s1', timer.id, { afterSeconds: 7_200 })
     expect(replaced.anchorAt).toBeGreaterThan(original)
     const replacedAnchor = replaced.anchorAt
@@ -297,9 +329,10 @@ describe('restart recovery', () => {
       name: '重启', content: '恢复后补一次', afterSeconds: 0.15,
     })
     await env.fiber.dispose()
-    await sleep(250)
+    await advance(250)
     const fiber = await env.ctx.plugin(gate, { stateDir: env.stateDir, batchMs: 20, maxWaitMs: 100, tickMs: 20 })
     onTestFinished(async () => { await fiber.dispose() })
+    await waitFor(() => relayCount(env.agent) >= 1)
     const injected = takeDirect(env.agent)
     expect(injected).toHaveLength(1)
     expect(textOf(injected[0] as NonNullable<typeof injected[0]>)).toContain('恢复后补一次')

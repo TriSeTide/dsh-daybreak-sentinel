@@ -8,7 +8,7 @@
  * queue buffer never enters a running turn: it merges several events into one
  * snapshot once the Agent is idle, whose body is rendered once.
  */
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +21,8 @@ import * as gate from '../src/index.ts'
 import { ContextBus, type ContextAgent } from '../src/context-bus.ts'
 import { DaybreakSentinelStore } from '../src/state.ts'
 import { ruleKind } from '../src/rules.ts'
-import { firePreStep, newSession, sleep, takeDirect, testAgent, textOf } from './helpers.ts'
+import { advance, settleIo, useFakeClock, useRealClock, waitFor, waitForAsync } from './fake-clock.ts'
+import { firePreStep, newSession, takeDirect, testAgent, textOf } from './helpers.ts'
 
 interface Env {
   readonly ctx: Context
@@ -47,6 +48,30 @@ async function setup(options: { batchMs?: number; maxWaitMs?: number } = {}): Pr
     await rm(stateDir, { recursive: true, force: true })
   })
   return { ctx, stateDir, agent, harness }
+}
+
+beforeEach(() => {
+  useFakeClock()
+})
+
+afterEach(() => {
+  useRealClock()
+})
+
+/** Every relay message pending or committed for one Agent, without draining it. */
+function relayMessages(agent: Agent): readonly UserMessage[] {
+  const inbox = [...agent.inbox.nextTurn, ...agent.inbox.nextStep]
+  const committed = agent.session.snapshotEvents()
+    .filter(event => event.type === 'user/message')
+    .map(event => event.data)
+    .filter((message): message is UserMessage => typeof message === 'object' && message !== null
+      && (message as { readonly source?: { readonly kind?: unknown } }).source?.kind === 'daybreak-sentinel-context-relay')
+  return [...inbox, ...committed]
+}
+
+/** Concatenated text of every relay message pending or committed, without draining it. */
+function relayText(agent: Agent): string {
+  return relayMessages(agent).map(textOf).join('\n')
 }
 
 /** Concatenated text of every relay message the target already holds. */
@@ -200,7 +225,8 @@ describe('queue merge', () => {
     })
     // Both events are passive, so the idle Agent receives one merged snapshot
     // after the quiet window closes instead of a pre-step drain.
-    await sleep(120)
+    await advance(120)
+    await waitFor(() => env.injects.length === 1)
     expect(env.injects).toHaveLength(1)
     const merged = textOf(env.injects[0] as UserMessage)
     expect(merged).toContain('第一条')
@@ -216,9 +242,9 @@ describe('queue merge', () => {
 
 describe('queue lifetime', () => {
   it('keeps an owner-only queued event for at least the context TTL', async () => {
-    // Long windows keep the wake timer from draining the queue before the
-    // assertions; the test disposes the bus itself to cancel that timer.
-    const env = await setupDirectBus(60_000, 60_000)
+    // The fake clock never advances, so the wake timer stays pending and the
+    // queue is inspected before any idle flush can drain it.
+    const env = await setupDirectBus()
     try {
       await env.bus.deliver(env.session.id, {
         kind: 'agent.timer',
@@ -284,7 +310,8 @@ describe('cold queue target', () => {
       summary: '冷会话消息',
       active: true,
     }, 'queue')
-    await sleep(80)
+    await advance(80)
+    await waitFor(() => followups.length === 1)
     expect(loaded).toBe(agent)
     expect(followups).toHaveLength(1)
     expect(textOf(followups[0] as UserMessage)).toContain('are queued for this session')
@@ -350,7 +377,8 @@ describe('startup queue recovery', () => {
     })
     expect(followups).toHaveLength(0)
     bus.recover()
-    await sleep(80)
+    await advance(80)
+    await waitFor(() => followups.length === 1)
     expect(followups).toHaveLength(1)
     expect(textOf(followups[0] as UserMessage)).toContain('are queued for this session')
   })
@@ -362,14 +390,41 @@ describe('definition delivery path', () => {
     const direct = await env.ctx.daybreakSentinel.createTimer('s1', {
       name: '直接', content: '直接插入正文', afterSeconds: 0.1,
     })
-    await sleep(240)
+    await advance(120)
+    await waitFor(() => relayText(env.agent).includes('直接插入正文'))
     expect(insertedText(env.agent)).toContain('直接插入正文')
+    await waitForAsync(async () => (await env.ctx.daybreakSentinel.timers('s1')).timers.find(entry => entry.id === direct.id)?.firedCount === 1)
+    await waitForAsync(async () => {
+      const rows = (await DaybreakSentinelStore.open(env.stateDir)).events('s1').filter(entry => entry.kind === 'agent.timer')
+      return rows.some(entry => entry.outcome === 'delivered') && rows.some(entry => entry.outcome === 'consumed')
+    })
     expect((await env.ctx.daybreakSentinel.timers('s1')).timers.find(entry => entry.id === direct.id)?.delivery).toBeUndefined()
 
     const queued = await env.ctx.daybreakSentinel.createTimer('s1', {
       name: '排队', content: '排队缓冲正文', afterSeconds: 0.1, delivery: 'queue', wake: false,
     })
-    await sleep(240)
+    await advance(200)
+    // The queued timer fires and its state write arms the batch timer only
+    // after the acceptance log commits. Wait for that acceptance first, then
+    // advance past the batch window; the flush and snapshot injection are real
+    // asynchronous work observed below.
+    await waitForAsync(async () => (await DaybreakSentinelStore.open(env.stateDir)).events('s1')
+      .some(entry => entry.kind === 'agent.timer' && entry.outcome === 'delivered' && (entry.detail ?? '').startsWith('queue accepted ')))
+    const queueDrained = async (): Promise<boolean> => {
+      const current = await DaybreakSentinelStore.open(env.stateDir)
+      const injected = current.events('s1').some(entry => entry.outcome === 'consumed' && (entry.detail ?? '').startsWith('injected '))
+      return injected && current.queue('s1').events.length === 0
+    }
+    // The direct timer opened a real turn. If the Agent is still running when
+    // the batch window closes, the flush waits for the idle transition and
+    // re-arms itself; step the fake clock and settle real I/O until the flush
+    // has actually drained the queue and injected the snapshot.
+    for (let attempt = 0; attempt < 20 && !(await queueDrained()); attempt += 1) {
+      await advance(40)
+      await settleIo()
+    }
+    await waitForAsync(queueDrained)
+    await waitFor(() => relayText(env.agent).includes('排队缓冲正文'))
     // The passive buffer closes while the Agent is idle: the merged snapshot is
     // inserted into the pending surface, and the queue no longer holds it.
     expect(insertedText(env.agent)).toContain('排队缓冲正文')
@@ -386,14 +441,9 @@ describe('definition delivery path', () => {
     await env.ctx.daybreakSentinel.createAbsence('s1', {
       name: '直接安静', kinds: ['demo.never'], quietMs: 60, delivery: 'direct',
     })
-    const deadline = Date.now() + 2_000
-    let text = ''
-    while (Date.now() < deadline) {
-      await sleep(60)
-      text = insertedText(env.agent)
-      if (text.includes('安静提醒')) break
-    }
-    expect(text).toContain('安静提醒')
+    await advance(80)
+    await waitFor(() => relayText(env.agent).includes('安静提醒'))
+    expect(insertedText(env.agent)).toContain('安静提醒')
 
     await env.ctx.daybreakSentinel.createAbsence('s1', {
       name: '排队安静', kinds: ['demo.never2'], quietMs: 60, delivery: 'queue',
@@ -401,7 +451,12 @@ describe('definition delivery path', () => {
     // The buffer is the deterministic evidence: an active queued event may be
     // drained by a real turn the wake-up opens, so the stored path and the log
     // outcome are what distinguish queue from direct insertion.
-    await sleep(120)
+    await advance(120)
+    await waitForAsync(async () => {
+      const current = await DaybreakSentinelStore.open(env.stateDir)
+      return current.absences().find(entry => entry.name === '排队安静')?.delivery === 'queue'
+        && current.events('s1').some(entry => entry.kind === 'agent.absence' && (entry.detail ?? '').startsWith('queue accepted'))
+    })
     const store = await DaybreakSentinelStore.open(env.stateDir)
     expect(store.absences().find(entry => entry.name === '排队安静')?.delivery).toBe('queue')
     expect(store.events('s1').some(entry => entry.kind === 'agent.absence' && (entry.detail ?? '').startsWith('queue accepted')))
@@ -418,8 +473,11 @@ describe('definition delivery path', () => {
     })
     await env.ctx.daybreakSentinel.setContext('s1', ruleKind(rule.id), true)
     env.agent.session.append('turn/start', { turn: 3 })
-    await sleep(160)
+    await advance(160)
+    await waitFor(() => relayMessages(env.agent).length >= 1)
     expect(insertedText(env.agent)).toContain('直接规则正文')
+    await waitForAsync(async () =>
+      (await env.ctx.daybreakSentinel.rulesFor('s1')).find(entry => entry.id === rule.id)?.fireCount === 1)
     expect((await env.ctx.daybreakSentinel.rulesFor('s1')).find(entry => entry.id === rule.id)?.fireCount).toBe(1)
   })
 
@@ -434,10 +492,17 @@ describe('definition delivery path', () => {
     })
     await env.ctx.daybreakSentinel.setContext('s1', ruleKind(rule.id), true)
     env.agent.session.append('turn/start', { turn: 4 })
-    await sleep(160)
+    await advance(160)
+    await waitForAsync(async () =>
+      (await env.ctx.daybreakSentinel.rulesFor('s1')).find(entry => entry.id === rule.id)?.fireCount === 1)
+    // The rule dispatch finishes asynchronously after the append; once its
+    // queued event is stored, advance past the batch window to flush it.
+    await advance(100)
+    await waitFor(() => relayText(env.agent).includes('排队规则正文'))
     // The buffer closes its quiet window while the Agent is idle, so the merged
     // snapshot is inserted into the pending surface without opening a turn.
     expect(insertedText(env.agent)).toContain('排队规则正文')
+    await waitForAsync(async () => !(await DaybreakSentinelStore.open(env.stateDir)).queue('s1').events.some(event => event.kind === ruleKind(rule.id)))
     const store = await DaybreakSentinelStore.open(env.stateDir)
     expect(store.queue('s1').events.some(event => event.kind === ruleKind(rule.id))).toBe(false)
     const { injected } = await firePreStep(env.ctx, env.agent)
@@ -465,8 +530,7 @@ describe('cross-session delivery path', () => {
     } as never)
     ctx.provide('sessionTitle', { get: () => undefined } as never)
     ctx.provide('workspaceRegistry', { get: () => undefined } as never)
-    // The assertions read the queued copy before the idle flush would drain it.
-    await ctx.plugin(gate, { stateDir, batchMs: 60_000, maxWaitMs: 60_000, tickMs: 20 })
+    await ctx.plugin(gate, { stateDir, batchMs: 20, maxWaitMs: 100, tickMs: 20 })
     await harness.create(SessionId('s1'), { provider: 'mock', model: 'mock' })
     const second = await harness.create(SessionId('s2'), { provider: 'mock', model: 'mock' })
     onTestFinished(async () => {
@@ -497,8 +561,9 @@ describe('cross-session delivery path', () => {
 
 describe('external publication path', () => {
   it('uses each subscription delivery path for daybreakSentinel.publish()', async () => {
-    // The assertions read the queued copy before the idle flush would drain it.
-    const env = await setup({ batchMs: 60_000, maxWaitMs: 60_000 })
+    // The fake clock stays frozen, so the queued copy is read before its idle
+    // flush timer runs.
+    const env = await setup()
     const second = await env.harness.create(SessionId('s2'), { provider: 'mock', model: 'mock' })
     const dispose = env.ctx.daybreakSentinel.registerContextKind({
       kind: 'demo.external',
