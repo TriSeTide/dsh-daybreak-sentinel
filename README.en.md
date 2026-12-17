@@ -53,7 +53,7 @@ Compared with hand-written polling, a custom scheduler or a custom frontend, thi
 
 ## Requirements
 
-- **DSH**: ^0.3.0-rc.2 (all peerDependencies pin this release line; exact 0.3.0-rc.2 is used)
+- **DSH**: ^0.3.0-rc.3 (all peerDependencies pin this release line; exact 0.3.0-rc.3 is used)
 - **Node.js**: ^24.22.3 || >=26.13.1
 - **Browser half**: requires the connection, locale and UI services provided by the DSH Web shell (declared in dsh.client)
 

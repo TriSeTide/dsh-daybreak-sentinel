@@ -53,7 +53,7 @@ Daybreak Sentinel（黎明之哨）是一个可直接安装进任意 DSH profile
 
 ## 环境要求
 
-- **DSH**：^0.3.0-rc.2（所有 peerDependency 对齐此发布线，使用精确 0.3.0-rc.2）
+- **DSH**：^0.3.0-rc.3（所有 peerDependency 对齐此发布线，使用精确 0.3.0-rc.3）
 - **Node.js**：^24.22.3 || >=26.13.1
 - **浏览器端**：需要 DSH Web 外壳提供的连接、语言与 UI 服务（dsh.client 已声明）
 
