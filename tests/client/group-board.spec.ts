@@ -14,7 +14,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ClientConnectionRpc } from '@deepseek-ai/dsh-client-connection/client'
 import type {
-  GroupBoardColumn, GroupBoardEntry, GroupBoardEntryDetail, GroupBoardSnapshot,
+  GroupBoardColumn, GroupBoardEntry, GroupBoardEntryDetail, GroupBoardFlow, GroupBoardSnapshot,
 } from '../../src/group-board-types.ts'
 import type { SessionInfo } from '../../src/types.ts'
 import { zh, type DaybreakSentinelLocaleKey } from '../../src/client/locales.ts'
@@ -63,7 +63,7 @@ import {
   filterCandidates, formatBoardClock, sortColumnsByActivity, toggleSelection,
 } from '../../src/client/GroupBoard.tsx'
 import { GroupBoardDetail } from '../../src/client/GroupBoardDetail.tsx'
-import { flowCurve, isColumnOffscreen } from '../../src/client/GroupFlowRail.tsx'
+import { connectedFlowEntryIds, flowCurve, revealScrollTop } from '../../src/client/GroupFlowRail.tsx'
 import { createGroupBoardApi } from '../../src/client/api.ts'
 
 const t = ((key: DaybreakSentinelLocaleKey, vars?: Readonly<Record<string, string>>): string => {
@@ -353,11 +353,26 @@ describe('board helpers', () => {
     expect(flowCurve({ x: 0, y: 0 }, { x: 100, y: 40 })).toBe('M 0 0 C 50 0, 50 40, 100 40')
   })
 
-  it('only treats horizontally off-screen columns as short-arrow sources', () => {
-    expect(isColumnOffscreen({ left: 0, right: 100 }, 200, 400)).toBe(true)
-    expect(isColumnOffscreen({ left: 500, right: 600 }, 200, 400)).toBe(true)
-    expect(isColumnOffscreen({ left: 150, right: 250 }, 200, 400)).toBe(false)
-    expect(isColumnOffscreen({ left: 350, right: 450 }, 200, 400)).toBe(false)
+  it('collects both endpoints and every entry directly connected to them', () => {
+    const flows: GroupBoardFlow[] = [
+      { id: 'f1', kind: 'turn', fromSessionId: 's1', toSessionId: 's2', fromEntryId: 'a', toEntryId: 'd', at: 1 },
+      { id: 'f2', kind: 'session-send', fromSessionId: 's2', toSessionId: 's1', fromEntryId: 'b', toEntryId: 'a', at: 2 },
+      { id: 'f3', kind: 'session-create', fromSessionId: 's2', toSessionId: 's3', fromEntryId: 'd', toEntryId: 'c', at: 3 },
+      { id: 'f4', kind: 'event-create', fromSessionId: 's3', toSessionId: 's4', fromEntryId: 'c', toEntryId: 'e', at: 4 },
+      { id: 'f5', kind: 'turn', fromSessionId: 's5', toSessionId: 's6', fromEntryId: 'x', toEntryId: 'y', at: 5 },
+    ]
+    expect(new Set(connectedFlowEntryIds(flows, 'f3'))).toEqual(new Set(['a', 'c', 'd', 'e']))
+    expect(connectedFlowEntryIds(flows, 'missing')).toEqual([])
+  })
+
+  it('centers all linked entries when they fit and otherwise reveals the first hidden one', () => {
+    expect(revealScrollTop(0, 500, 2000, [
+      { top: 600, bottom: 660 }, { top: 720, bottom: 780 },
+    ])).toBe(440)
+    expect(revealScrollTop(0, 500, 2000, [
+      { top: 100, bottom: 180 }, { top: 800, bottom: 920 },
+    ])).toBe(610)
+    expect(revealScrollTop(2000, 500, 2000, [])).toBe(2000)
   })
 })
 

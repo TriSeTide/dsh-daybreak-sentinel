@@ -402,6 +402,7 @@ export const zh = {
   boardShowLinkedOnly: '只显示有连线',
   boardChooseColor: '选择列颜色',
   boardColorOption: '颜色 {n}',
+  boardRevealFlow: '滚动到这条连线的全部关联条目',
 } satisfies Record<string, string>
 
 /** Context view locale key union. */
@@ -801,6 +802,7 @@ export const en = {
   boardShowLinkedOnly: 'Show linked only',
   boardChooseColor: 'Choose column color',
   boardColorOption: 'Color {n}',
+  boardRevealFlow: 'Scroll to all entries connected by this flow',
 } satisfies Record<DaybreakSentinelLocaleKey, string>
 
 /** Localized label of each board entry kind. */

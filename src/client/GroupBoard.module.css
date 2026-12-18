@@ -796,6 +796,25 @@
   cursor: pointer;
 }
 
+/* Invisible enlarged hit area over a short arrow's line. */
+.flowAction {
+  position: absolute;
+  z-index: 4;
+  width: 30px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.flowAction:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 /* Right-side detail drawer; the doubled class outranks Modal's centered card. */
 .detailDialog.detailDialog {
   position: absolute;

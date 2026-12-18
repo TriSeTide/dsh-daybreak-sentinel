@@ -47,7 +47,7 @@ Compared with hand-written polling, a custom scheduler or a custom frontend, thi
 ### Session groups and board
 
 - **Global group collection**: a session belongs to at most one group; create, rename and delete groups and add/remove members (a session already in another group moves over).
-- **Host-level read-only board**: one column per member, the latest 100 entries per column with load-older paging; cross-column curves show data flow; a right-side drawer shows one entry's detail.
+- **Host-level read-only board**: one column per member, the latest 100 entries per column with load-older paging; cross-column curves show data flow; a right-side drawer shows one entry's detail. When a connected entry scrolls out of its column, a short arrow marks the direction; clicking it scrolls all linked entries back into view in their columns.
 - **Entry points**: the DSH Web sidebar "Session groups", the conversation-header group tracker, and the new-conversation group picker.
 - **Cross-session capabilities**: within one group use session_list / session_send / session_create; board Remote APIs take no caller session id.
 

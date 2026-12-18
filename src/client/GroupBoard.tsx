@@ -23,7 +23,7 @@ import type {
 import type { SessionInfo } from '../types.ts'
 import { BOARD_ENTRY_KIND_KEYS, BOARD_STATUS_KEYS } from './locales.ts'
 import { SessionGroupIcon } from './SessionGroupIcon.tsx'
-import { GroupFlowRail } from './GroupFlowRail.tsx'
+import { connectedFlowEntryIds, GroupFlowRail, revealScrollTop } from './GroupFlowRail.tsx'
 import type { DaybreakSentinelTranslate } from './DaybreakSentinelView.tsx'
 import css from './GroupBoard.module.css'
 
@@ -580,6 +580,7 @@ export function GroupBoard({
   const [activeEntryId, setActiveEntryId] = useState<string | undefined>(undefined)
   const [activeFlowId, setActiveFlowId] = useState<string | undefined>(undefined)
   const [sessionColors, setSessionColors] = useState<Record<string, number>>(() => readStoredColors())
+  const boardRef = useRef<HTMLDivElement>(null)
   const group = snapshot?.group
   const linkedEntryIds = new Set(snapshot?.flows.flatMap(flow => [flow.fromEntryId, flow.toEntryId]) ?? [])
   const columns = snapshot === undefined ? [] : sortColumnsByActivity(snapshot.columns.map(column => {
@@ -646,8 +647,39 @@ export function GroupBoard({
     if (entryId !== undefined) setActiveFlowId(undefined)
   }
 
+  const revealFlow = (flowId: string): void => {
+    const root = boardRef.current
+    if (root === null || snapshot === undefined) return
+    const wanted = new Set(connectedFlowEntryIds(snapshot.flows, flowId))
+    if (wanted.size === 0) return
+    const byFeed = new Map<HTMLElement, HTMLElement[]>()
+    for (const element of root.querySelectorAll<HTMLElement>('[data-entry-id]')) {
+      const entryId = element.dataset['entryId']
+      if (entryId === undefined || !wanted.has(entryId)) continue
+      const feed = element.closest<HTMLElement>('[data-daybreak-sentinel-feed]')
+      if (feed === null) continue
+      const entries = byFeed.get(feed)
+      if (entries === undefined) byFeed.set(feed, [element])
+      else entries.push(element)
+    }
+    const reduceMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const [feed, entries] of byFeed) {
+      const feedTop = feed.getBoundingClientRect().top
+      const ranges = entries.map(element => {
+        const rect = element.getBoundingClientRect()
+        return {
+          top: rect.top - feedTop + feed.scrollTop,
+          bottom: rect.bottom - feedTop + feed.scrollTop,
+        }
+      })
+      const top = revealScrollTop(feed.scrollTop, feed.clientHeight, feed.scrollHeight, ranges)
+      feed.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' })
+    }
+  }
+
   return (
-    <div className={css.board} data-daybreak-sentinel-board>
+    <div ref={boardRef} className={css.board} data-daybreak-sentinel-board>
       <header className={css.header}>
         <div className={css.headerText}>
           <h1 className={css.title}>{t('boardTitle')}</h1>
@@ -776,6 +808,8 @@ export function GroupBoard({
                   setActiveFlowId(flowId)
                   if (flowId !== undefined) setActiveEntryId(undefined)
                 }}
+                onRevealFlow={revealFlow}
+                revealLabel={t('boardRevealFlow')}
               />
             </AnimatedRows>
           )}

@@ -80,21 +80,6 @@ function endAngle(from: FlowPoint, to: FlowPoint): number {
   return Math.atan2(to.y - near.y, to.x - near.x)
 }
 
-/**
- * Whether a column lies fully outside the board's horizontal viewport.
- * @param column - column bounds in flow-layer coordinates.
- * @param viewportLeft - visible board left edge.
- * @param viewportRight - visible board right edge.
- * @returns true when the column is horizontally off-screen.
- */
-export function isColumnOffscreen(
-  column: ColumnBounds,
-  viewportLeft: number,
-  viewportRight: number,
-): boolean {
-  return column.right <= viewportLeft || column.left >= viewportRight
-}
-
 function curveLength(from: FlowPoint, to: FlowPoint): number {
   let length = 0
   let previous = from
@@ -104,6 +89,74 @@ function curveLength(from: FlowPoint, to: FlowPoint): number {
     previous = point
   }
   return length
+}
+
+/** Content-relative vertical band of one connected entry inside its feed. */
+export interface RevealRange {
+  readonly top: number
+  readonly bottom: number
+}
+
+/**
+ * Every entry directly connected to the clicked flow's two endpoints. The
+ * clicked edge's endpoints stay included even when a column has no other
+ * matching edge.
+ * @param flows - complete board flow list.
+ * @param flowId - the clicked flow id.
+ * @returns unique entry ids to scroll into view.
+ */
+export function connectedFlowEntryIds(flows: readonly GroupBoardFlow[], flowId: string): readonly string[] {
+  const clicked = flows.find(flow => flow.id === flowId)
+  if (clicked === undefined) return []
+  const anchors = new Set([clicked.fromEntryId, clicked.toEntryId])
+  const ids = new Set(anchors)
+  for (const flow of flows) {
+    if (anchors.has(flow.fromEntryId) || anchors.has(flow.toEntryId)) {
+      ids.add(flow.fromEntryId)
+      ids.add(flow.toEntryId)
+    }
+  }
+  return [...ids]
+}
+
+/**
+ * Compute a feed scroll offset that shows every connected entry, or centers
+ * the first partly hidden entry when they cannot all fit in the viewport.
+ * @param scrollTop - current feed scroll offset.
+ * @param clientHeight - visible feed height.
+ * @param scrollHeight - complete feed scroll height.
+ * @param ranges - content-relative vertical bands of the connected entries.
+ * @returns the clamped scroll offset to apply.
+ */
+export function revealScrollTop(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+  ranges: readonly RevealRange[],
+): number {
+  const first = ranges[0]
+  if (first === undefined || clientHeight <= 0) return scrollTop
+  const limit = Math.max(0, scrollHeight - clientHeight)
+  const clamp = (value: number): number => Math.min(limit, Math.max(0, value))
+  let top = Number.POSITIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+  for (const range of ranges) {
+    top = Math.min(top, range.top)
+    bottom = Math.max(bottom, range.bottom)
+  }
+  if (bottom - top <= clientHeight - 24) {
+    return clamp((top + bottom) / 2 - clientHeight / 2)
+  }
+  const visibleBottom = scrollTop + clientHeight
+  let hidden: RevealRange | undefined
+  for (const range of ranges) {
+    if (range.top < scrollTop || range.bottom > visibleBottom) {
+      hidden = range
+      break
+    }
+  }
+  const target = hidden ?? first
+  return clamp((target.top + target.bottom) / 2 - clientHeight / 2)
 }
 
 interface PathRow {
@@ -129,14 +182,18 @@ export interface GroupFlowRailProps {
   readonly activeFlowId?: string | undefined
   /** Notify the board which curve is hovered. */
   readonly onHoverFlow: (flowId: string | undefined) => void
+  /** Scroll each affected column to show every entry connected to this flow. */
+  readonly onRevealFlow: (flowId: string) => void
+  /** Localized accessible label for a short arrow's reveal control. */
+  readonly revealLabel: string
 }
 
 /**
  * Render the flow overlay for one board.
- * @param props - flows, highlight state, and hover callback.
- * @returns the absolutely positioned SVG layer.
+ * @param props - flows, highlight state, hover, and reveal callbacks.
+ * @returns the absolutely positioned SVG layer with short-arrow reveal controls.
  */
-export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, onHoverFlow }: GroupFlowRailProps): ReactNode {
+export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, onHoverFlow, onRevealFlow, revealLabel }: GroupFlowRailProps): ReactNode {
   const svgRef = useRef<SVGSVGElement>(null)
   const [paths, setPaths] = useState<readonly PathRow[]>([])
   const [maskPath, setMaskPath] = useState('')
@@ -152,9 +209,6 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
     let frame = 0
     const measure = (): void => {
       const hostRect = host.getBoundingClientRect()
-      const scrollRect = scrollHost?.getBoundingClientRect()
-      const viewportLeft = scrollRect === undefined ? 0 : scrollRect.left - hostRect.left
-      const viewportRight = scrollRect === undefined ? hostRect.width : scrollRect.right - hostRect.left
       const columns = new Map<string, ColumnBounds>()
       for (const element of host.querySelectorAll<HTMLElement>('[data-column-session]')) {
         const id = element.dataset['columnSession']
@@ -213,16 +267,13 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
           continue
         }
 
-        // A short edge is only a horizontal-offscreen cue. When the missing
-        // endpoint lives in a visible column, it is merely outside that feed's
-        // vertical viewport; drawing a source-edge stub there produces the row
-        // of disconnected arrows at the right side of the cards.
+        // One endpoint is scrolled out of its column feed or paged out. Keep a
+        // short arrow at the visible side so the flow direction still reads.
         const fromColumn = columns.get(flow.fromSessionId)
         const toColumn = columns.get(flow.toSessionId)
         if (fromColumn === undefined || toColumn === undefined) continue
+        const direction = toColumn.left > fromColumn.left ? 1 : -1
         if (from !== undefined) {
-          if (!isColumnOffscreen(toColumn, viewportLeft, viewportRight)) continue
-          const direction = toColumn.left > fromColumn.left ? 1 : -1
           const startX = direction > 0 ? from.right : from.left
           const end: FlowPoint = { x: startX + direction * 18, y: from.centreY }
           next.push({
@@ -236,8 +287,6 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
             length: 18,
           })
         } else if (to !== undefined) {
-          if (!isColumnOffscreen(fromColumn, viewportLeft, viewportRight)) continue
-          const direction = toColumn.left > fromColumn.left ? 1 : -1
           const endX = direction > 0 ? to.left : to.right
           const end: FlowPoint = { x: endX, y: to.centreY }
           next.push({
@@ -312,7 +361,8 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
   }, [activeEntryId, activeFlowId])
 
   return (
-    <svg ref={svgRef} className={css.flowLayer} aria-hidden="true" data-daybreak-sentinel-flows>
+    <>
+      <svg ref={svgRef} className={css.flowLayer} aria-hidden="true" data-daybreak-sentinel-flows>
       <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={canvas.width} height={canvas.height}>
           <rect width={canvas.width} height={canvas.height} fill="white" />
@@ -337,7 +387,7 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
           return { point, angle: Math.atan2(near.y - point.y, near.x - point.x) }
         })
         return (
-          <g key={path.id}>
+          <g key={path.id} data-flow-id={path.id} data-flow-short={path.short ? 'true' : 'false'}>
             <path
               className={className}
               data-flow-kind={path.kind}
@@ -376,6 +426,23 @@ export function GroupFlowRail({ flows, layoutKey, activeEntryId, activeFlowId, o
           </g>
         )
       })}
-    </svg>
+      </svg>
+      {paths.filter(path => path.short).map(path => (
+        <button
+          key={'reveal:' + path.id}
+          type="button"
+          className={css.flowAction}
+          data-flow-reveal={path.id}
+          aria-label={revealLabel}
+          title={revealLabel}
+          style={{ left: (path.from.x + path.end.x) / 2, top: (path.from.y + path.end.y) / 2 }}
+          onPointerEnter={() => { onHoverFlow(path.id) }}
+          onPointerLeave={() => { onHoverFlow(undefined) }}
+          onFocus={() => { onHoverFlow(path.id) }}
+          onBlur={() => { onHoverFlow(undefined) }}
+          onClick={() => { onHoverFlow(undefined); onRevealFlow(path.id) }}
+        />
+      ))}
+    </>
   )
 }
