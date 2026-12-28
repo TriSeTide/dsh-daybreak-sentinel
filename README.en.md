@@ -53,7 +53,7 @@ Compared with hand-written polling, a custom scheduler or a custom frontend, thi
 
 ## Requirements
 
-- **DSH**: ^0.3.0-rc.4 (all peerDependencies pin this release line; exact 0.3.0-rc.4 is used)
+- **DSH**: ^0.4.0-rc.1 (all peerDependencies pin this release line; exact 0.4.0-rc.1 is used)
 - **Node.js**: ^24.22.3 || >=26.13.1
 - **Browser half**: requires the connection, locale and UI services provided by the DSH Web shell (declared in dsh.client)
 
@@ -155,7 +155,7 @@ Key fields (all optional except stateDir; defaults in parentheses):
 
     pnpm install
     pnpm run typecheck
-    pnpm test        # 233 tests across 21 spec files
+    pnpm test        # 239 tests across 22 spec files
     pnpm run build   # tsc, emits lib (Host half)
     pnpm run bundle  # tsdown, emits lib/client.js (browser half)
 

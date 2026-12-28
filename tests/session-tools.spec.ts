@@ -27,7 +27,7 @@ interface FakeController {
     readonly hasMore: boolean
   }>
   projections(request: { readonly sessionId: string }): Promise<{ readonly kind: 'sequenced'; readonly values: { readonly title?: string } }>
-  create(): Promise<{ readonly sessionId: string; readonly agentPreset?: string }>
+  create(request: { readonly workspaceId?: string; readonly cwd?: string; readonly agentPreset?: string }): Promise<{ readonly sessionId: string; readonly agentPreset?: string }>
   selectModel(): Promise<{ readonly selected: { readonly provider: string; readonly model: string } }>
   rename(request: { readonly sessionId: string; readonly title: string }): Promise<{ readonly title: string; readonly seq: number }>
   prompt(): Promise<{ readonly accepted: true }>
@@ -40,12 +40,17 @@ interface HarnessOptions {
     readonly event: { readonly type: string; readonly seq: number; readonly time: number; readonly data: unknown }
   }[]
   readonly failTargets?: readonly string[]
+  readonly workspaceRegistry?: {
+    get(id: string): { readonly defaultEnvironmentId: string } | undefined
+    readonly environments: { mainDirectory(id: string): string }
+  }
 }
 
 function makeHarness(options: HarnessOptions = {}) {
   const delivered: SessionDeliveryRequest[] = []
   const prompts: unknown[] = []
   const renames: unknown[] = []
+  const creates: { readonly workspaceId?: string; readonly cwd?: string; readonly agentPreset?: string }[] = []
   const blank = new Set(options.blankTargets ?? [])
   const fail = new Set(options.failTargets ?? [])
   const controller: FakeController = {
@@ -61,20 +66,23 @@ function makeHarness(options: HarnessOptions = {}) {
     },
     async projections() {
       return { kind: 'sequenced' as const, values: { title: 'T' } }
-    },    async create() { return { sessionId: 's4', agentPreset: 'mock-preset' } },
+    },    async create(request: { readonly workspaceId?: string; readonly cwd?: string; readonly agentPreset?: string }) {
+      creates.push(request)
+      return { sessionId: 's4', agentPreset: 'mock-preset' }
+    },
     async selectModel() { return { selected: { provider: 'mock', model: 'mock' } } },
     async prompt() { prompts.push(true); return { accepted: true as const } },
     async rename(request) { renames.push(request); return { title: request.title, seq: 2 } },
   }
   const services: Record<string, unknown> = {
     sessionController: controller,
-    workspaceRegistry: { get: () => undefined },
+    workspaceRegistry: options.workspaceRegistry ?? { get: () => undefined, environments: { mainDirectory: () => '' } },
     llm: { async resolveCallConfig() { return {} } },
     sessions: { get: () => undefined },
     sessionTitle: { get: () => undefined },
   }
   const ctx = { get: (name: string) => services[name] } as unknown as Context
-  return { ctx, delivered, prompts, renames, blank, fail }
+  return { ctx, delivered, prompts, renames, creates, blank, fail }
 }
 
 async function makeTools(options: HarnessOptions = {}, titles: Readonly<Record<string, string | undefined>> = {}) {
@@ -172,6 +180,23 @@ describe('session tools', () => {
     expect(created.initialMessageDelivered).toBeUndefined()
     expect(env.delivered.find(entry => entry.targetSessionId === 's4')).toBeUndefined()
     expect(env.store.sessionCreatedBy('s4')).toBe('s1')
+  })
+
+  it('resolves a registered workspace directory through its default environment', async () => {
+    const mainDirectory = (id: string): string => {
+      expect(id).toBe('env-1')
+      return '/tmp/env-main'
+    }
+    const env = await makeTools({
+      workspaceRegistry: {
+        get: id => id === 'ws-1' ? { defaultEnvironmentId: 'env-1' } : undefined,
+        environments: { mainDirectory },
+      },
+    }, { s1: 'T' })
+    const signal = new AbortController().signal
+    const created = await env.tools.create('s1', { workspace: 'ws-1' }, signal)
+    expect(env.creates[0]).toMatchObject({ workspaceId: 'ws-1' })
+    expect(created.workspace).toBe('/tmp/env-main')
   })
 
   it('preserves a blank target title on a same-group target', async () => {

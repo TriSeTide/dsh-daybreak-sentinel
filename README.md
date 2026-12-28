@@ -53,7 +53,7 @@ Daybreak Sentinel（黎明之哨）是一个可直接安装进任意 DSH profile
 
 ## 环境要求
 
-- **DSH**：^0.3.0-rc.4（所有 peerDependency 对齐此发布线，使用精确 0.3.0-rc.4）
+- **DSH**：^0.4.0-rc.1（所有 peerDependency 对齐此发布线，使用精确 0.4.0-rc.1）
 - **Node.js**：^24.22.3 || >=26.13.1
 - **浏览器端**：需要 DSH Web 外壳提供的连接、语言与 UI 服务（dsh.client 已声明）
 
@@ -156,7 +156,7 @@ bundle 行与关键配置（cordis.patch.yml 实际内容）：
 
     pnpm install
     pnpm run typecheck
-    pnpm test        # 233 个测试，21 个测试文件
+    pnpm test        # 239 个测试，22 个测试文件
     pnpm run build   # tsc，产出 lib（Host 半）
     pnpm run bundle  # tsdown，产出 lib/client.js（浏览器半）
 

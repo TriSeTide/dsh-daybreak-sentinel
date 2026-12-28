@@ -65,7 +65,8 @@ interface SessionControllerLike {
 
 /** Minimal structural workspace registry. */
 interface WorkspaceRegistryLike {
-  get(id: string): { readonly path: string } | undefined
+  get(id: string): { readonly defaultEnvironmentId: string } | undefined
+  readonly environments: { mainDirectory(id: string): string }
 }
 
 /** Minimal structural model resolver. */
@@ -290,6 +291,9 @@ export class SessionTools {
     }
     const workspaceRegistry = this.service<WorkspaceRegistryLike>('workspaceRegistry')
     const workspace = spec.workspace === undefined ? undefined : workspaceRegistry?.get(spec.workspace)
+    const workspaceDirectory = workspace === undefined || workspaceRegistry === undefined
+      ? undefined
+      : workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)
     let cwd: string | undefined = spec.cwd
     if (spec.workspace !== undefined && workspace === undefined) {
       if (!isAbsolute(spec.workspace)) {
@@ -392,7 +396,7 @@ export class SessionTools {
       sessionId: created.sessionId,
       ...(assignedGroupId === undefined ? {} : { groupId: assignedGroupId }),
       ...(created.agentPreset === undefined ? {} : { agentPreset: created.agentPreset }),
-      ...(workspace === undefined ? (cwd === undefined ? {} : { workspace: cwd }) : { workspace: workspace.path }),
+      ...(workspaceDirectory === undefined ? (cwd === undefined ? {} : { workspace: cwd }) : { workspace: workspaceDirectory }),
       ...(selected === undefined ? {} : {
         provider: selected.provider,
         model: selected.model,

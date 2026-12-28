@@ -28,6 +28,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type {
   ContextEvent, ContextEventInput, ContextKindRegistration, ContextOrigin, ContextVisibility, DeliveryMode,
@@ -40,7 +41,7 @@ import {
 } from './constants.ts'
 import { DaybreakSentinelError, describeError } from './errors.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'daybreak-sentinel-context-relay': { kind: 'daybreak-sentinel-context-relay' } & ContextFormed
   }

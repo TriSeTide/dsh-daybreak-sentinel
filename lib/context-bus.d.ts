@@ -29,7 +29,7 @@ import type { Session } from '@deepseek-ai/dsh-session';
 import type { ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm';
 import type { ContextEvent, ContextEventInput, ContextKindRegistration, ContextOrigin, DeliveryMode, PublishReceipt, ResolvedContextKind } from './types.ts';
 import type { DaybreakSentinelStore } from './state.ts';
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
     interface MessageSourceMap {
         'daybreak-sentinel-context-relay': {
             kind: 'daybreak-sentinel-context-relay';
