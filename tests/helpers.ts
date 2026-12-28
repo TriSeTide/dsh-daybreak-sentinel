@@ -39,6 +39,7 @@ export function testAgent(
     inbox: unsupportedInbox(),
     get status() { return status.value },
     ctx: new Context(),
+    wake: () => {},
     send: () => {},
     followup,
     steer: () => {},
